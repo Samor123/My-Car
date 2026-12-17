@@ -1,0 +1,145 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mycar/data.dart';
+
+void main() {
+  late Directory dir;
+  late DataStore store;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('mycar_test_');
+    store = DataStore(dir);
+  });
+
+  tearDown(() async {
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  });
+
+  File dataFile() => File('${dir.path}/data.json');
+
+  CarData validData() => CarData(
+        schemaVersion: CarData.knownSchemaVersion,
+        exportedAt: '2026-02-01',
+        odometerMiles: 1200,
+        odometerUpdated: DateTime(2026, 2, 1),
+        oil: OilData(
+          lastChangeDate: DateTime(2026, 1, 10),
+          mileageAtChange: 1000,
+        ),
+        insurance: InsuranceData(
+          allowanceMiles: 6000,
+          periodStartMileage: 900,
+          periodStart: DateTime(2026, 1, 1),
+          periodEnd: DateTime(2027, 1, 1),
+        ),
+        motRenewal: DateTime(2027, 1, 1),
+        permitRenewal: null,
+      );
+
+  test('saved file always round-trips', () async {
+    final data = validData();
+    await store.save(data);
+
+    final loaded = await store.load();
+    expect(loaded.toJson(), data.toJson());
+    expect(jsonDecode(await dataFile().readAsString()), data.toJson());
+  });
+
+  test('zero-odometer insurance over-reading is rejected', () async {
+    final data = CarData(
+      schemaVersion: CarData.knownSchemaVersion,
+      exportedAt: null,
+      odometerMiles: 0,
+      odometerUpdated: null,
+      oil: null,
+      insurance: InsuranceData(
+        allowanceMiles: 6000,
+        periodStartMileage: 1,
+        periodStart: DateTime(2026, 1, 1),
+        periodEnd: DateTime(2027, 1, 1),
+      ),
+      motRenewal: null,
+      permitRenewal: null,
+    );
+
+    await expectLater(store.save(data), throwsFormatException);
+    expect(await dataFile().exists(), isFalse);
+  });
+
+  group('model-invariant violations are rejected before writing', () {
+    final cases = <String, CarData>{
+      'odometer below oil-change reading': validData().copyWith(
+        odometerMiles: 999,
+      ),
+      'odometer below insurance start reading': validData().copyWith(
+        odometerMiles: 800,
+        clearOil: true,
+      ),
+      'insurance allowance zero': validData().copyWith(
+        insurance: InsuranceData(
+          allowanceMiles: 0,
+          periodStartMileage: 900,
+          periodStart: DateTime(2026, 1, 1),
+          periodEnd: DateTime(2027, 1, 1),
+        ),
+      ),
+      'insurance allowance negative': validData().copyWith(
+        insurance: InsuranceData(
+          allowanceMiles: -500,
+          periodStartMileage: 900,
+          periodStart: DateTime(2026, 1, 1),
+          periodEnd: DateTime(2027, 1, 1),
+        ),
+      ),
+      'insurance end same day as start': validData().copyWith(
+        insurance: InsuranceData(
+          allowanceMiles: 6000,
+          periodStartMileage: 900,
+          periodStart: DateTime(2026, 1, 1),
+          periodEnd: DateTime(2026, 1, 1),
+        ),
+      ),
+      'insurance end before start': validData().copyWith(
+        insurance: InsuranceData(
+          allowanceMiles: 6000,
+          periodStartMileage: 900,
+          periodStart: DateTime(2026, 1, 1),
+          periodEnd: DateTime(2025, 12, 31),
+        ),
+      ),
+      'negative odometer': validData().copyWith(
+        odometerMiles: -1,
+        clearOil: true,
+        clearInsurance: true,
+      ),
+      'unsupported schema version': validData().copyWith(schemaVersion: 2),
+    };
+
+    for (final entry in cases.entries) {
+      test(entry.key, () async {
+        await expectLater(store.save(entry.value), throwsFormatException);
+        expect(await dataFile().exists(), isFalse);
+        expect(await File('${dir.path}/data.json.tmp').exists(), isFalse);
+      });
+    }
+  });
+
+  test('invalid model never overwrites an existing valid file', () async {
+    final good = validData();
+    await store.save(good);
+    final before = await dataFile().readAsString();
+
+    await expectLater(
+      store.save(good.copyWith(odometerMiles: 100)),
+      throwsFormatException,
+    );
+
+    expect(await dataFile().readAsString(), before);
+    expect((await store.load()).toJson(), good.toJson());
+    expect(await File('${dir.path}/data.json.tmp').exists(), isFalse);
+  });
+}

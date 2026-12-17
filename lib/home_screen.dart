@@ -140,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final result = await showDialog<_InsuranceFormResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (_) => _InsuranceSetupDialog(
+      builder: (_) => InsuranceSetupDialog(
         currentOdometer: _data.odometerMiles,
         today: _today,
         insurance: _data.insurance,
@@ -1061,22 +1061,23 @@ class _InsuranceFormResult {
   });
 }
 
-class _InsuranceSetupDialog extends StatefulWidget {
+class InsuranceSetupDialog extends StatefulWidget {
   final int currentOdometer;
   final DateTime today;
   final InsuranceData? insurance;
 
-  const _InsuranceSetupDialog({
+  const InsuranceSetupDialog({
+    super.key,
     required this.currentOdometer,
     required this.today,
     this.insurance,
   });
 
   @override
-  State<_InsuranceSetupDialog> createState() => _InsuranceSetupDialogState();
+  State<InsuranceSetupDialog> createState() => _InsuranceSetupDialogState();
 }
 
-class _InsuranceSetupDialogState extends State<_InsuranceSetupDialog> {
+class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
   late final TextEditingController _allowanceCtrl;
   late final TextEditingController _startMilesCtrl;
   late final TextEditingController _startDateCtrl;
@@ -1174,7 +1175,12 @@ class _InsuranceSetupDialogState extends State<_InsuranceSetupDialog> {
         throw const FormatException('Reading at period start is required');
       }
       final startMiles = CarData.parseMiles(startMilesText);
-      if (widget.currentOdometer > 0 && startMiles > widget.currentOdometer) {
+      if (startMiles > widget.currentOdometer) {
+        if (widget.currentOdometer == 0) {
+          throw const FormatException(
+            'Update the odometer reading first, then enter the insurance start mileage',
+          );
+        }
         throw const FormatException('Period start mileage cannot exceed odometer');
       }
       final start = _startDate;

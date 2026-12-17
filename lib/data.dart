@@ -57,9 +57,6 @@ class InsuranceData {
     final startMiles = _parseNonNegInt(m['periodStartMileage'], 'insurance.periodStartMileage');
     final start = _parseIsoDate(m['periodStart'], 'insurance.periodStart');
     final end = _parseIsoDate(m['periodEnd'], 'insurance.periodEnd');
-    if (!end.isAfter(start) && !_sameDay(end, start)) {
-      // end must be after start (end of that day counts as after start day)
-    }
     if (dayNumber(end) <= dayNumber(start)) {
       throw const FormatException('Insurance period end must be after start');
     }
@@ -276,9 +273,13 @@ class DataStore {
   }
 
   Future<void> save(CarData data) async {
+    final json = data.toJson();
+    // Validate the exact document before touching disk so a file the app
+    // cannot load is never written.
+    CarData.fromJson(json);
     await baseDir.create(recursive: true);
     final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(data.toJson()), flush: true);
+    await tmp.writeAsString(jsonEncode(json), flush: true);
     await tmp.rename(_file.path);
   }
 }
@@ -346,6 +347,3 @@ int _parsePositiveInt(Object? v, String field) {
   }
   return n;
 }
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
