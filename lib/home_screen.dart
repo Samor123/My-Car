@@ -497,7 +497,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 figure,
                 style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
               ),
-              if (!empty) ...[
+              if (!empty && status != 'On track') ...[
                 const SizedBox(width: 8),
                 _statusPill(status),
               ],
@@ -622,7 +622,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 figure,
                 style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
               ),
-              if (!empty) ...[
+              if (!empty && status != 'On track') ...[
                 const SizedBox(width: 8),
                 _statusPill(status),
               ],
