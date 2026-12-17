@@ -82,32 +82,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // ---------- forms ----------
 
-  Future<void> _showUpdateReading() async {
-    final ctrl = TextEditingController(text: '${_data.odometerMiles}');
-    final ok = await showDialog<bool>(
+  Future<void> _showSettings() async {
+    final action = await showDialog<_SettingsAction>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Update reading'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Odometer (miles)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
-      ),
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => const _SettingsDialog(),
     );
-    if (ok != true) return;
+    if (action == null || !mounted) return;
+    if (action == _SettingsAction.updateReading) {
+      await _showUpdateReading();
+    } else if (action == _SettingsAction.renewalDates) {
+      await _showRenewalForm();
+    } else if (action == _SettingsAction.yourData) {
+      await _showYourData();
+    }
+  }
+
+  Future<void> _showUpdateReading() async {
+    final newOdo = await showDialog<int>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _UpdateReadingDialog(data: _data),
+    );
+    if (newOdo == null || !mounted) return;
     try {
-      final newOdo = CarData.parseMiles(ctrl.text);
-      if (_data.oil != null && newOdo < _data.oil!.mileageAtChange) {
-        throw const FormatException('Odometer is below the oil-change reading. Correct that card first.');
-      }
-      if (_data.insurance != null && newOdo < _data.insurance!.periodStartMileage) {
-        throw const FormatException('Odometer is below the insurance start reading. Correct that card first.');
-      }
       final different = newOdo != _data.odometerMiles;
       final updated = different ? _today : _data.odometerUpdated;
       await _save(_data.copyWith(odometerMiles: newOdo, odometerUpdated: updated));
@@ -164,45 +162,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showRenewalForm() async {
-    final motCtrl = TextEditingController(text: _data.motRenewal == null ? '' : fmtDate(_data.motRenewal!));
-    final permitCtrl = TextEditingController(text: _data.permitRenewal == null ? '' : fmtDate(_data.permitRenewal!));
-    final ok = await showDialog<bool>(
+    final result = await showDialog<_RenewalDatesResult>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Renewal dates'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: motCtrl,
-              decoration: const InputDecoration(labelText: 'MOT date (DD/MM/YYYY)'),
-            ),
-            TextField(
-              controller: permitCtrl,
-              decoration: const InputDecoration(labelText: 'Permit date (DD/MM/YYYY)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _RenewalDatesDialog(
+        today: _today,
+        motRenewal: _data.motRenewal,
+        permitRenewal: _data.permitRenewal,
       ),
     );
-    if (ok != true) return;
+    if (result == null || !mounted) return;
     try {
       CarData newData = _data;
-      final motText = motCtrl.text.trim();
-      if (motText.isEmpty) {
+      if (result.motRenewal == null) {
         newData = newData.copyWith(clearMot: true);
       } else {
-        newData = newData.copyWith(motRenewal: CarData.parseDateDmy(motText));
+        newData = newData.copyWith(motRenewal: result.motRenewal);
       }
-      final permitText = permitCtrl.text.trim();
-      if (permitText.isEmpty) {
+      if (result.permitRenewal == null) {
         newData = newData.copyWith(clearPermit: true);
       } else {
-        newData = newData.copyWith(permitRenewal: CarData.parseDateDmy(permitText));
+        newData = newData.copyWith(permitRenewal: result.permitRenewal);
       }
       await _save(newData);
     } catch (e) {
@@ -211,38 +191,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showYourData() async {
-    await showDialog<void>(
+    final action = await showDialog<_DataAction>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Your data'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Status: Saved'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _exportBackup();
-              },
-              child: const Text('Download backup'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _restoreBackup();
-              },
-              child: const Text('Restore from backup'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        ],
-      ),
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => const _YourDataDialog(),
     );
+    if (action == null || !mounted) return;
+    if (action == _DataAction.export) {
+      await _exportBackup();
+    } else if (action == _DataAction.restore) {
+      await _restoreBackup();
+    }
   }
 
   Future<void> _exportBackup() async {
@@ -288,35 +247,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Restore from backup'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Export date: ${backup.exportedAt ?? '—'}'),
-                const SizedBox(height: 8),
-                const Text('Backup → Current', style: TextStyle(fontWeight: FontWeight.w600)),
-                _compareLine('Odometer', backup.odometerMiles, _data.odometerMiles),
-                if (backup.oil != null || _data.oil != null)
-                  _compareLine('Oil miles left', backup.oil == null ? 0 : oilRemainingMiles(backup.odometerMiles, backup.oil!.mileageAtChange), _data.oil == null ? 0 : oilRemainingMiles(_data.odometerMiles, _data.oil!.mileageAtChange)),
-                if (backup.insurance != null || _data.insurance != null)
-                  _compareLine('Insurance miles left', backup.insurance == null ? 0 : insuranceRemainingMiles(backup.odometerMiles, backup.insurance!.periodStartMileage, backup.insurance!.allowanceMiles), _data.insurance == null ? 0 : insuranceRemainingMiles(_data.odometerMiles, _data.insurance!.periodStartMileage, _data.insurance!.allowanceMiles)),
-                const SizedBox(height: 8),
-                if (backup.odometerMiles < _data.odometerMiles)
-                  const Text(
-                    'Warning: backup odometer is lower than current.',
-                    style: TextStyle(color: Color(0xffd92d20)),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
-          ],
-        ),
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => _RestorePreviewDialog(backup: backup, current: _data),
       );
       if (confirm != true) return;
       await _save(backup);
@@ -324,13 +256,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       _snack('Restore failed: $e', error: true);
     }
-  }
-
-  Widget _compareLine(String label, int backup, int current) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Text('$label: ${formatThousands(backup)} → ${formatThousands(current)}'),
-    );
   }
 
   // ---------- build ----------
@@ -343,13 +268,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final today = _today;
     final data = _data;
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xfff4f6fa),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        toolbarHeight: 64,
+        title: const Text(
+          'My Car',
+          style: TextStyle(color: Color(0xff0f1b2d), fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xffdde4ee)),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
+                  ],
+                ),
+                child: IconButton(
+                  onPressed: _showSettings,
+                  tooltip: 'Settings',
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.settings_rounded, color: Color(0xff175cd3), size: 24),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               _odometerPanel(data, today),
               const SizedBox(height: 20),
               _oilCard(data, today),
@@ -383,52 +346,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 4))],
       ),
-      child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const Text('Odometer', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              const Text('Odometer', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    formatThousands(data.odometerMiles),
-                    style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(width: 6),
-                  const Text('miles', style: TextStyle(color: Colors.white70, fontSize: 16)),
-                ],
-              ),
-              const SizedBox(height: 6),
               Text(
-                data.odometerUpdated == null ? 'Updated —' : 'Updated ${fmtDate(data.odometerUpdated!)}',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 14),
+                formatThousands(data.odometerMiles),
+                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600),
               ),
+              const SizedBox(width: 6),
+              const Text('miles', style: TextStyle(color: Colors.white70, fontSize: 16)),
             ],
           ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, color: Colors.white),
-                onSelected: (v) {
-                  if (v == 'update') _showUpdateReading();
-                  if (v == 'renewals') _showRenewalForm();
-                  if (v == 'data') _showYourData();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'update', child: Text('Update reading')),
-                  PopupMenuItem(value: 'renewals', child: Text('Renewal dates')),
-                  PopupMenuItem(value: 'data', child: Text('Your data')),
-                ],
-              ),
-            ),
+          const SizedBox(height: 6),
+          Text(
+            data.odometerUpdated == null ? 'Updated —' : 'Updated ${fmtDate(data.odometerUpdated!)}',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 14),
           ),
         ],
       ),
@@ -1336,6 +1274,945 @@ class _InsuranceSetupDialogState extends State<_InsuranceSetupDialog> {
             decoration: _dateDecoration('dd / mm / yyyy'),
           ),
           const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
+enum _SettingsAction { updateReading, renewalDates, yourData }
+
+enum _DataAction { export, restore }
+
+const Color _premiumNavy = Color(0xff0a1f44);
+const Color _premiumBlue = Color(0xff175cd3);
+const Color _premiumBorder = Color(0xffdde4ee);
+const Color _premiumBg = Color(0xfff4f6fa);
+
+InputDecoration _premiumDecoration({
+  String? hint,
+  Color hintColor = const Color(0xff8a97a8),
+  Widget? suffixIcon,
+  bool highlighted = false,
+}) {
+  OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: TextStyle(color: hintColor, fontSize: 16),
+    filled: true,
+    fillColor: highlighted ? Colors.white : const Color(0xfff8faff),
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+    suffixIcon: suffixIcon,
+    suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    enabledBorder: border(highlighted ? _premiumBlue : _premiumBorder, highlighted ? 1.8 : 1.2),
+    focusedBorder: border(_premiumBlue, 2.2),
+    border: border(highlighted ? _premiumBlue : _premiumBorder, highlighted ? 1.8 : 1.2),
+  );
+}
+
+Widget _premiumFieldLabel(String text) => Text(
+      text,
+      style: const TextStyle(color: _dialogText, fontSize: 14, fontWeight: FontWeight.w600),
+    );
+
+Widget _premiumPrimaryButton({
+  required String label,
+  required VoidCallback onPressed,
+  IconData? icon,
+}) {
+  return Container(
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [_premiumBlue, Color(0xff0a3d91)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: const [
+        BoxShadow(color: Color(0x33175cd3), blurRadius: 12, offset: Offset(0, 6)),
+      ],
+    ),
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _premiumOutlinedButton({
+  required String label,
+  required VoidCallback onPressed,
+  IconData? icon,
+}) {
+  return OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      foregroundColor: _dialogText,
+      backgroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      side: const BorderSide(color: _premiumBorder, width: 1.2),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 20, color: _dialogText),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          child: Text(label, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PremiumDialogFrame extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget body;
+  final String? error;
+  final Widget actions;
+
+  const _PremiumDialogFrame({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.body,
+    this.error,
+    required this.actions,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: EdgeInsets.zero,
+      child: FractionallySizedBox(
+        widthFactor: 0.85,
+        heightFactor: 0.85,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: const [
+              BoxShadow(color: Colors.black45, blurRadius: 26, offset: Offset(0, 12)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: ColoredBox(
+              color: Colors.white,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [_premiumNavy, _premiumBlue],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                          ),
+                          child: Icon(icon, color: Colors.white, size: 28),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                      child: body,
+                    ),
+                  ),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(
+                          color: Color(0xffd92d20),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    child: actions,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PremiumDateField extends StatelessWidget {
+  final TextEditingController controller;
+  final VoidCallback onTap;
+  final VoidCallback? onClear;
+
+  const _PremiumDateField({
+    required this.controller,
+    required this.onTap,
+    this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      readOnly: true,
+      onTap: onTap,
+      style: const TextStyle(color: _dialogText, fontSize: 16),
+      decoration: _premiumDecoration(
+        hint: 'dd / mm / yyyy',
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onClear != null)
+              IconButton(
+                onPressed: onClear,
+                tooltip: 'Clear date',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                icon: const Icon(Icons.close_rounded, size: 20, color: _dialogDim),
+              ),
+            const Padding(
+              padding: EdgeInsets.only(right: 14),
+              child: Icon(Icons.calendar_today_rounded, color: _premiumBlue, size: 20),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: _premiumBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 26),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: _dialogText,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: _dialogDim, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: _dialogDim, size: 24),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsDialog extends StatelessWidget {
+  const _SettingsDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.settings_rounded,
+      title: 'Settings',
+      subtitle: 'My Car',
+      actions: SizedBox(
+        width: double.infinity,
+        child: _premiumOutlinedButton(
+          label: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Choose a setting',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Manage readings, renewal dates and your saved data.',
+            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 16),
+          _SettingsTile(
+            icon: Icons.speed_rounded,
+            iconColor: _premiumBlue,
+            iconBg: const Color(0xffe8f0fe),
+            title: 'Update reading',
+            subtitle: 'Change the current odometer',
+            onTap: () => Navigator.pop(context, _SettingsAction.updateReading),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
+            icon: Icons.event_repeat_rounded,
+            iconColor: const Color(0xff0f766e),
+            iconBg: const Color(0xffd8f1ed),
+            title: 'Renewal dates',
+            subtitle: 'MOT and Permit renewal dates',
+            onTap: () => Navigator.pop(context, _SettingsAction.renewalDates),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
+            icon: Icons.folder_shared_rounded,
+            iconColor: _premiumNavy,
+            iconBg: const Color(0xffe3e8f2),
+            title: 'Your data',
+            subtitle: 'Download or restore a backup',
+            onTap: () => Navigator.pop(context, _SettingsAction.yourData),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
+class _UpdateReadingDialog extends StatefulWidget {
+  final CarData data;
+
+  const _UpdateReadingDialog({required this.data});
+
+  @override
+  State<_UpdateReadingDialog> createState() => _UpdateReadingDialogState();
+}
+
+class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
+  late final TextEditingController _ctrl;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: '${widget.data.odometerMiles}');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  void _submit() {
+    try {
+      final newOdo = CarData.parseMiles(_ctrl.text);
+      if (widget.data.oil != null && newOdo < widget.data.oil!.mileageAtChange) {
+        throw const FormatException(
+          'Odometer is below the oil-change reading. Correct that card first.',
+        );
+      }
+      if (widget.data.insurance != null &&
+          newOdo < widget.data.insurance!.periodStartMileage) {
+        throw const FormatException(
+          'Odometer is below the insurance start reading. Correct that card first.',
+        );
+      }
+      Navigator.pop(context, newOdo);
+    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.speed_rounded,
+      title: 'Update reading',
+      subtitle: 'Current odometer',
+      error: _error,
+      actions: Row(
+        children: [
+          Expanded(
+            child: _premiumPrimaryButton(
+              label: 'Save',
+              icon: Icons.check_rounded,
+              onPressed: _submit,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _premiumOutlinedButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Odometer reading',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Enter the current mileage in miles. The oil and insurance cards update automatically.',
+            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 18),
+          _premiumFieldLabel('Odometer (miles)'),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _premiumBlue, width: 1.2),
+            ),
+            child: TextField(
+              controller: _ctrl,
+              keyboardType: TextInputType.number,
+              onChanged: _clearError,
+              style: const TextStyle(color: _dialogText, fontSize: 17),
+              decoration: _premiumDecoration(
+                highlighted: true,
+                suffixIcon: const Padding(
+                  padding: EdgeInsets.only(right: 14),
+                  child: Icon(Icons.speed_rounded, color: _premiumBlue, size: 20),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}
+
+class _RenewalDatesResult {
+  final DateTime? motRenewal;
+  final DateTime? permitRenewal;
+
+  const _RenewalDatesResult({this.motRenewal, this.permitRenewal});
+}
+
+class _RenewalDatesDialog extends StatefulWidget {
+  final DateTime today;
+  final DateTime? motRenewal;
+  final DateTime? permitRenewal;
+
+  const _RenewalDatesDialog({
+    required this.today,
+    this.motRenewal,
+    this.permitRenewal,
+  });
+
+  @override
+  State<_RenewalDatesDialog> createState() => _RenewalDatesDialogState();
+}
+
+class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
+  late DateTime? _mot;
+  late DateTime? _permit;
+  late final TextEditingController _motCtrl;
+  late final TextEditingController _permitCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _mot = widget.motRenewal;
+    _permit = widget.permitRenewal;
+    _motCtrl = TextEditingController(text: _mot == null ? '' : _fmtFieldDate(_mot!));
+    _permitCtrl = TextEditingController(text: _permit == null ? '' : _fmtFieldDate(_permit!));
+  }
+
+  @override
+  void dispose() {
+    _motCtrl.dispose();
+    _permitCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickMot() async {
+    final picked = await _pickDialogDate(
+      context,
+      initialDate: _mot ?? widget.today,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      accent: _premiumBlue,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _mot = picked;
+      _motCtrl.text = _fmtFieldDate(picked);
+    });
+  }
+
+  Future<void> _pickPermit() async {
+    final picked = await _pickDialogDate(
+      context,
+      initialDate: _permit ?? widget.today,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      accent: _premiumBlue,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _permit = picked;
+      _permitCtrl.text = _fmtFieldDate(picked);
+    });
+  }
+
+  void _clearMot() {
+    setState(() {
+      _mot = null;
+      _motCtrl.clear();
+    });
+  }
+
+  void _clearPermit() {
+    setState(() {
+      _permit = null;
+      _permitCtrl.clear();
+    });
+  }
+
+  void _submit() {
+    Navigator.pop(context, _RenewalDatesResult(motRenewal: _mot, permitRenewal: _permit));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.event_repeat_rounded,
+      title: 'Renewal dates',
+      subtitle: 'MOT and Permit',
+      actions: Row(
+        children: [
+          Expanded(
+            child: _premiumPrimaryButton(
+              label: 'Save',
+              icon: Icons.check_rounded,
+              onPressed: _submit,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _premiumOutlinedButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Set renewal dates',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Pick each renewal date, or clear a date if it does not apply.',
+            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 18),
+          _premiumFieldLabel('MOT date'),
+          const SizedBox(height: 8),
+          _PremiumDateField(
+            controller: _motCtrl,
+            onTap: _pickMot,
+            onClear: _mot == null ? null : _clearMot,
+          ),
+          const SizedBox(height: 16),
+          _premiumFieldLabel('Permit date'),
+          const SizedBox(height: 8),
+          _PremiumDateField(
+            controller: _permitCtrl,
+            onTap: _pickPermit,
+            onClear: _permit == null ? null : _clearPermit,
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}
+
+class _YourDataDialog extends StatelessWidget {
+  const _YourDataDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.folder_shared_rounded,
+      title: 'Your data',
+      subtitle: 'Backup and restore',
+      actions: SizedBox(
+        width: double.infinity,
+        child: _premiumOutlinedButton(
+          label: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xffeaf7ef),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xffbfe5ce)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Color(0xff15803d), size: 26),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Status: Saved',
+                    style: TextStyle(
+                      color: _dialogText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: _premiumPrimaryButton(
+              label: 'Download backup',
+              icon: Icons.download_rounded,
+              onPressed: () => Navigator.pop(context, _DataAction.export),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: _premiumOutlinedButton(
+              label: 'Restore from backup',
+              icon: Icons.restore_rounded,
+              onPressed: () => Navigator.pop(context, _DataAction.restore),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompareRow extends StatelessWidget {
+  final String label;
+  final int backup;
+  final int current;
+
+  const _CompareRow({
+    required this.label,
+    required this.backup,
+    required this.current,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _dialogDim,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${formatThousands(backup)} → ${formatThousands(current)}',
+            style: const TextStyle(
+              color: _dialogText,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RestorePreviewDialog extends StatelessWidget {
+  final CarData backup;
+  final CarData current;
+
+  const _RestorePreviewDialog({required this.backup, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.restore_rounded,
+      title: 'Restore from backup',
+      subtitle: 'Review before restoring',
+      actions: Row(
+        children: [
+          Expanded(
+            child: _premiumOutlinedButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.pop(context, false),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _premiumPrimaryButton(
+              label: 'Restore',
+              icon: Icons.restore_rounded,
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xfff0f5ff),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xffd6e4ff)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.event_rounded, color: _premiumBlue, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Export date: ${backup.exportedAt ?? '—'}',
+                    style: const TextStyle(
+                      color: _dialogText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Backup → Current',
+            style: TextStyle(color: _dialogText, fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: _premiumBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _premiumBorder),
+            ),
+            child: Column(
+              children: [
+                _CompareRow(
+                  label: 'Odometer',
+                  backup: backup.odometerMiles,
+                  current: current.odometerMiles,
+                ),
+                if (backup.oil != null || current.oil != null)
+                  _CompareRow(
+                    label: 'Oil miles left',
+                    backup: backup.oil == null
+                        ? 0
+                        : oilRemainingMiles(backup.odometerMiles, backup.oil!.mileageAtChange),
+                    current: current.oil == null
+                        ? 0
+                        : oilRemainingMiles(current.odometerMiles, current.oil!.mileageAtChange),
+                  ),
+                if (backup.insurance != null || current.insurance != null)
+                  _CompareRow(
+                    label: 'Insurance miles left',
+                    backup: backup.insurance == null
+                        ? 0
+                        : insuranceRemainingMiles(
+                            backup.odometerMiles,
+                            backup.insurance!.periodStartMileage,
+                            backup.insurance!.allowanceMiles,
+                          ),
+                    current: current.insurance == null
+                        ? 0
+                        : insuranceRemainingMiles(
+                            current.odometerMiles,
+                            current.insurance!.periodStartMileage,
+                            current.insurance!.allowanceMiles,
+                          ),
+                  ),
+              ],
+            ),
+          ),
+          if (backup.odometerMiles < current.odometerMiles) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xfffef3f2),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xfffecdca)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Color(0xffd92d20), size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Warning: backup odometer is lower than current.',
+                      style: TextStyle(
+                        color: Color(0xffd92d20),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
         ],
       ),
     );
