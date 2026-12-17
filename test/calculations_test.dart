@@ -31,6 +31,15 @@ void main() {
     expect(oilStatus(106000, 100000), 'Over limit');
   });
 
+  test('oil warning threshold', () {
+    // 2,000 miles left against a synthetic 5,000-mile limit.
+    expect(oilWarningActive(100000, 97000, null), false);
+    expect(oilWarningActive(100000, 97000, 1999), false);
+    expect(oilWarningActive(100000, 97000, 2000), true);
+    expect(oilWarningActive(100000, 97000, 2500), true);
+    expect(oilWarningActive(106000, 100000, 100), true);
+  });
+
   test('insurance remaining', () {
     // used 2000 of 5000
     expect(insuranceRemainingMiles(100000, 98000, 5000), 3000);

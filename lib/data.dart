@@ -6,15 +6,18 @@ import 'dart:io';
 class OilData {
   final DateTime lastChangeDate;
   final int mileageAtChange;
+  final int? warnBelowMiles;
 
   const OilData({
     required this.lastChangeDate,
     required this.mileageAtChange,
+    this.warnBelowMiles,
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'lastChangeDate': _iso(lastChangeDate),
         'mileageAtChange': mileageAtChange,
+        if (warnBelowMiles != null) 'warnBelowMiles': warnBelowMiles,
       };
 
   static OilData fromJson(Object? raw) {
@@ -24,7 +27,9 @@ class OilData {
     final m = Map<String, dynamic>.from(raw);
     final date = _parseIsoDate(m['lastChangeDate'], 'oil.lastChangeDate');
     final miles = _parseNonNegInt(m['mileageAtChange'], 'oil.mileageAtChange');
-    return OilData(lastChangeDate: date, mileageAtChange: miles);
+    final warnRaw = m['warnBelowMiles'];
+    final warn = warnRaw == null ? null : _parseNonNegInt(warnRaw, 'oil.warnBelowMiles');
+    return OilData(lastChangeDate: date, mileageAtChange: miles, warnBelowMiles: warn);
   }
 }
 

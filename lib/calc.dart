@@ -67,6 +67,11 @@ String oilStatus(int odometer, int mileageAtChange) {
   return 'Over limit';
 }
 
+bool oilWarningActive(int odometer, int mileageAtChange, int? warnBelowMiles) {
+  if (warnBelowMiles == null) return false;
+  return oilRemainingMiles(odometer, mileageAtChange) <= warnBelowMiles;
+}
+
 // ---------- insurance ----------
 
 int insuranceUsedMiles(int odometer, int periodStartMileage) =>
