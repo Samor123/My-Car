@@ -123,7 +123,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (_) => _OilChangeDialog(
         currentOdometer: _data.odometerMiles,
         today: _today,
-        warnBelowMiles: _data.oil?.warnBelowMiles,
       ),
     );
     if (result == null) return;
@@ -132,7 +131,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         oil: OilData(
           lastChangeDate: result.date,
           mileageAtChange: result.mileageAtChange,
-          warnBelowMiles: result.warnBelowMiles,
         ),
       ));
     } catch (e) {
@@ -141,62 +139,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showInsuranceForm() async {
-    final ins = _data.insurance;
-    final allowanceCtrl = TextEditingController(text: ins == null ? '' : '${ins.allowanceMiles}');
-    final startMilesCtrl = TextEditingController(text: ins == null ? '${_data.odometerMiles}' : '${ins.periodStartMileage}');
-    final startDateCtrl = TextEditingController(text: ins == null ? '' : fmtDate(ins.periodStart));
-    final endDateCtrl = TextEditingController(text: ins == null ? '' : fmtDate(ins.periodEnd));
-    final ok = await showDialog<bool>(
+    final result = await showDialog<_InsuranceFormResult>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Insurance allowance'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: allowanceCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Allowance (miles)'),
-              ),
-              TextField(
-                controller: startMilesCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Period start mileage'),
-              ),
-              TextField(
-                controller: startDateCtrl,
-                decoration: const InputDecoration(labelText: 'Period start date (DD/MM/YYYY)'),
-              ),
-              TextField(
-                controller: endDateCtrl,
-                decoration: const InputDecoration(labelText: 'Period end date (DD/MM/YYYY)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (_) => _InsuranceSetupDialog(
+        currentOdometer: _data.odometerMiles,
+        today: _today,
+        insurance: _data.insurance,
       ),
     );
-    if (ok != true) return;
+    if (result == null) return;
     try {
-      final allowance = CarData.parseMiles(allowanceCtrl.text);
-      final startMiles = CarData.parseMiles(startMilesCtrl.text);
-      final start = CarData.parseDateDmy(startDateCtrl.text);
-      final end = CarData.parseDateDmy(endDateCtrl.text);
-      CarData.requireInsuranceValid(allowance, start, end);
-      if (_data.odometerMiles > 0 && startMiles > _data.odometerMiles) {
-        throw const FormatException('Period start mileage cannot exceed odometer');
-      }
       await _save(_data.copyWith(
         insurance: InsuranceData(
-          allowanceMiles: allowance,
-          periodStartMileage: startMiles,
-          periodStart: start,
-          periodEnd: end,
+          allowanceMiles: result.allowanceMiles,
+          periodStartMileage: result.periodStartMileage,
+          periodStart: result.periodStart,
+          periodEnd: result.periodEnd,
         ),
       ));
     } catch (e) {
@@ -500,9 +459,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       status = oilStatus(data.odometerMiles, oil.mileageAtChange);
       usage = '${formatThousands(used)} of ${formatThousands(oilLimitMiles)} miles';
     }
-    final warning = !empty && oilWarningActive(data.odometerMiles, oil.mileageAtChange, oil.warnBelowMiles);
-    final deep = warning ? const Color(0xffb54708) : const Color(0xffc2410c);
-    final fill = warning ? const Color(0xfffef3c7) : const Color(0xfffde8d8);
+    final deep = const Color(0xffc2410c);
+    final fill = const Color(0xfffde8d8);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -647,12 +605,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               SizedBox(
                 width: 40,
                 height: 40,
-                child: PopupMenuButton<String>(
+                child: IconButton(
+                  onPressed: _showInsuranceForm,
+                  tooltip: 'Insurance allowance',
+                  padding: EdgeInsets.zero,
                   icon: Icon(Icons.more_vert, color: deep, size: 20),
-                  onSelected: (_) => _showInsuranceForm(),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Insurance allowance')),
-                  ],
                 ),
               ),
             ],
@@ -794,136 +751,134 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
-class _OilFormResult {
-  final DateTime date;
-  final int mileageAtChange;
-  final int? warnBelowMiles;
+const Color _dialogText = Color(0xff0f1b2d);
+const Color _dialogDim = Color(0xff5b6b82);
+const Color _oilDeep = Color(0xffc2410c);
+const Color _oilFill = Color(0xfffde8d8);
+const Color _oilEdge = Color(0xfff2b99a);
+const Color _insDeep = Color(0xff1a7f4b);
+const Color _insFill = Color(0xffd9f2e3);
+const Color _insEdge = Color(0xffacdcbc);
 
-  const _OilFormResult({
-    required this.date,
-    required this.mileageAtChange,
-    this.warnBelowMiles,
-  });
+String _fmtFieldDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')} / ${d.month.toString().padLeft(2, '0')} / ${d.year}';
+
+InputDecoration _dialogDecoration({
+  required Color deep,
+  required Color edge,
+  String? hint,
+  Color hintColor = const Color(0xff8a97a8),
+  Widget? suffixIcon,
+  bool highlighted = false,
+}) {
+  OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: TextStyle(color: hintColor, fontSize: 16),
+    filled: true,
+    fillColor: Colors.white,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    suffixIcon: suffixIcon,
+    enabledBorder: border(highlighted ? deep : edge, highlighted ? 1.8 : 1.2),
+    focusedBorder: border(deep, 2.2),
+    border: border(highlighted ? deep : edge, highlighted ? 1.8 : 1.2),
+  );
 }
 
-class _OilChangeDialog extends StatefulWidget {
-  final int currentOdometer;
-  final DateTime today;
-  final int? warnBelowMiles;
-
-  const _OilChangeDialog({
-    required this.currentOdometer,
-    required this.today,
-    this.warnBelowMiles,
-  });
-
-  @override
-  State<_OilChangeDialog> createState() => _OilChangeDialogState();
+Future<DateTime?> _pickDialogDate(
+  BuildContext context, {
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  required Color accent,
+}) async {
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: initialDate,
+    firstDate: firstDate,
+    lastDate: lastDate,
+    builder: (ctx, child) {
+      final theme = Theme.of(ctx);
+      return Theme(
+        data: theme.copyWith(
+          colorScheme: theme.colorScheme.copyWith(primary: accent, onPrimary: Colors.white),
+        ),
+        child: child!,
+      );
+    },
+  );
+  if (picked == null) return null;
+  return DateTime(picked.year, picked.month, picked.day);
 }
 
-class _OilChangeDialogState extends State<_OilChangeDialog> {
-  static const _deep = Color(0xffc2410c);
-  static const _fill = Color(0xfffde8d8);
-  static const _edge = Color(0xfff2b99a);
-  static const _text = Color(0xff0f1b2d);
-  static const _dim = Color(0xff5b6b82);
-
-  late DateTime _date;
-  late final TextEditingController _dateCtrl;
-  late final TextEditingController _milesCtrl;
-  late final TextEditingController _warnCtrl;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _date = DateTime(widget.today.year, widget.today.month, widget.today.day);
-    _dateCtrl = TextEditingController(text: _fmtFieldDate(_date));
-    _milesCtrl = TextEditingController(text: '${widget.currentOdometer}');
-    _warnCtrl = TextEditingController(
-      text: widget.warnBelowMiles == null ? '' : '${widget.warnBelowMiles}',
+Widget _dialogLabel(String text) => Text(
+      text,
+      style: const TextStyle(color: _dialogText, fontSize: 14, fontWeight: FontWeight.w500),
     );
-  }
 
-  @override
-  void dispose() {
-    _dateCtrl.dispose();
-    _milesCtrl.dispose();
-    _warnCtrl.dispose();
-    super.dispose();
-  }
+Widget _dialogButtons(
+  BuildContext context, {
+  required Color deep,
+  required Color edge,
+  required String saveLabel,
+  required VoidCallback onSave,
+}) {
+  return Wrap(
+    spacing: 10,
+    runSpacing: 8,
+    children: [
+      FilledButton(
+        onPressed: onSave,
+        style: FilledButton.styleFrom(
+          backgroundColor: deep,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        child: Text(saveLabel),
+      ),
+      OutlinedButton(
+        onPressed: () => Navigator.pop(context),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: _dialogText,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+          side: BorderSide(color: edge, width: 1.2),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        child: const Text('Cancel'),
+      ),
+    ],
+  );
+}
 
-  String _fmtFieldDate(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')} / ${d.month.toString().padLeft(2, '0')} / ${d.year}';
+class _SetupDialogFrame extends StatelessWidget {
+  final Color fill;
+  final Color deep;
+  final Color edge;
+  final IconData icon;
+  final String title;
+  final Widget body;
+  final String? error;
+  final Widget actions;
 
-  void _clearError(String _) {
-    if (_error != null) setState(() => _error = null);
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-      builder: (ctx, child) {
-        final theme = Theme.of(ctx);
-        return Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(primary: _deep, onPrimary: Colors.white),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _date = DateTime(picked.year, picked.month, picked.day);
-      _dateCtrl.text = _fmtFieldDate(_date);
-      _error = null;
-    });
-  }
-
-  void _submit() {
-    try {
-      final miles = CarData.parseMiles(_milesCtrl.text);
-      if (miles > widget.currentOdometer) {
-        throw const FormatException('Mileage at change cannot exceed odometer');
-      }
-      final warnText = _warnCtrl.text.trim();
-      final warn = warnText.isEmpty ? null : CarData.parseMiles(warnText);
-      Navigator.pop(
-        context,
-        _OilFormResult(date: _date, mileageAtChange: miles, warnBelowMiles: warn),
-      );
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
-    }
-  }
-
-  InputDecoration _decoration({String? hint, Widget? suffixIcon, bool highlighted = false}) {
-    OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: color, width: width),
-        );
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xff8a97a8), fontSize: 16),
-      filled: true,
-      fillColor: Colors.white,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      suffixIcon: suffixIcon,
-      enabledBorder: border(highlighted ? _deep : _edge, highlighted ? 1.8 : 1.2),
-      focusedBorder: border(_deep, 2.2),
-      border: border(highlighted ? _deep : _edge, highlighted ? 1.8 : 1.2),
-    );
-  }
-
-  Widget _label(String text) => Text(
-        text,
-        style: const TextStyle(color: _text, fontSize: 14, fontWeight: FontWeight.w500),
-      );
+  const _SetupDialogFrame({
+    required this.fill,
+    required this.deep,
+    required this.edge,
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.error,
+    required this.actions,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -933,14 +888,14 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
       elevation: 0,
       insetPadding: EdgeInsets.zero,
       child: FractionallySizedBox(
-        widthFactor: 0.8,
-        heightFactor: 0.8,
+        widthFactor: 0.85,
+        heightFactor: 0.85,
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
           decoration: BoxDecoration(
-            color: _fill,
+            color: fill,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _edge, width: 1.2),
+            border: Border.all(color: edge, width: 1.2),
             boxShadow: const [
               BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 8)),
             ],
@@ -957,131 +912,431 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.water_drop_outlined, color: _deep, size: 24),
+                    child: Icon(icon, color: deep, size: 24),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Oil change',
-                      style: TextStyle(color: _text, fontSize: 20, fontWeight: FontWeight.w600),
+                      title,
+                      style: const TextStyle(
+                        color: _dialogText,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Icon(Icons.more_vert, color: _dim, size: 22),
+                  const Icon(Icons.more_vert, color: _dialogDim, size: 22),
                 ],
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14),
-                child: Divider(height: 1, thickness: 1, color: _edge),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Divider(height: 1, thickness: 1, color: edge),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text(
-                        'Set up oil tracking',
-                        style: TextStyle(color: _text, fontSize: 18, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'The next change is due ${formatThousands(oilLimitMiles)} miles after this one.',
-                        style: const TextStyle(color: _dim, fontSize: 13.5, height: 1.35),
-                      ),
-                      const SizedBox(height: 18),
-                      _label('Date of change'),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: _deep, width: 1.2),
-                        ),
-                        child: TextField(
-                          controller: _dateCtrl,
-                          readOnly: true,
-                          onTap: _pickDate,
-                          style: const TextStyle(color: _text, fontSize: 16),
-                          decoration: _decoration(
-                            highlighted: true,
-                            suffixIcon: const Padding(
-                              padding: EdgeInsets.only(right: 12),
-                              child: Icon(Icons.calendar_today_outlined, color: _text, size: 20),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _label('Mileage at change'),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _milesCtrl,
-                        keyboardType: TextInputType.number,
-                        onChanged: _clearError,
-                        style: const TextStyle(color: _text, fontSize: 16),
-                        decoration: _decoration(),
-                      ),
-                      const SizedBox(height: 16),
-                      _label('Warn me below (miles left)'),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _warnCtrl,
-                        keyboardType: TextInputType.number,
-                        onChanged: _clearError,
-                        style: const TextStyle(color: _text, fontSize: 16),
-                        decoration: _decoration(hint: 'Optional'),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Optional. The card turns amber at this level. Leave blank for no warning.',
-                        style: TextStyle(color: _dim, fontSize: 12.5, height: 1.35),
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(color: Color(0xffd92d20), fontSize: 13),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                    ],
+              Expanded(child: SingleChildScrollView(child: body)),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(color: Color(0xffd92d20), fontSize: 13),
                   ),
                 ),
-              ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: _submit,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _deep,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('Save oil change'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: _text,
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                      side: const BorderSide(color: _edge, width: 1.2),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('Cancel'),
-                  ),
-                ],
-              ),
+              actions,
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _OilFormResult {
+  final DateTime date;
+  final int mileageAtChange;
+
+  const _OilFormResult({required this.date, required this.mileageAtChange});
+}
+
+class _OilChangeDialog extends StatefulWidget {
+  final int currentOdometer;
+  final DateTime today;
+
+  const _OilChangeDialog({required this.currentOdometer, required this.today});
+
+  @override
+  State<_OilChangeDialog> createState() => _OilChangeDialogState();
+}
+
+class _OilChangeDialogState extends State<_OilChangeDialog> {
+  late DateTime _date;
+  late final TextEditingController _dateCtrl;
+  late final TextEditingController _milesCtrl;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = DateTime(widget.today.year, widget.today.month, widget.today.day);
+    _dateCtrl = TextEditingController(text: _fmtFieldDate(_date));
+    _milesCtrl = TextEditingController(text: '${widget.currentOdometer}');
+  }
+
+  @override
+  void dispose() {
+    _dateCtrl.dispose();
+    _milesCtrl.dispose();
+    super.dispose();
+  }
+
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await _pickDialogDate(
+      context,
+      initialDate: _date,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      accent: _oilDeep,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _date = picked;
+      _dateCtrl.text = _fmtFieldDate(_date);
+      _error = null;
+    });
+  }
+
+  void _submit() {
+    try {
+      final miles = CarData.parseMiles(_milesCtrl.text);
+      if (miles > widget.currentOdometer) {
+        throw const FormatException('Mileage at change cannot exceed odometer');
+      }
+      Navigator.pop(context, _OilFormResult(date: _date, mileageAtChange: miles));
+    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SetupDialogFrame(
+      fill: _oilFill,
+      deep: _oilDeep,
+      edge: _oilEdge,
+      icon: Icons.water_drop_outlined,
+      title: 'Oil change',
+      error: _error,
+      actions: _dialogButtons(
+        context,
+        deep: _oilDeep,
+        edge: _oilEdge,
+        saveLabel: 'Save oil change',
+        onSave: _submit,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Set up oil tracking',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'The next change is due ${formatThousands(oilLimitMiles)} miles after this one.',
+            style: const TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 18),
+          _dialogLabel('Date of change'),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _oilDeep, width: 1.2),
+            ),
+            child: TextField(
+              controller: _dateCtrl,
+              readOnly: true,
+              onTap: _pickDate,
+              style: const TextStyle(color: _dialogText, fontSize: 16),
+              decoration: _dialogDecoration(
+                deep: _oilDeep,
+                edge: _oilEdge,
+                highlighted: true,
+                suffixIcon: const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: Icon(Icons.calendar_today_outlined, color: _dialogText, size: 20),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _dialogLabel('Mileage at change'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _milesCtrl,
+            keyboardType: TextInputType.number,
+            onChanged: _clearError,
+            style: const TextStyle(color: _dialogText, fontSize: 16),
+            decoration: _dialogDecoration(deep: _oilDeep, edge: _oilEdge),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}
+
+class _InsuranceFormResult {
+  final int allowanceMiles;
+  final int periodStartMileage;
+  final DateTime periodStart;
+  final DateTime periodEnd;
+
+  const _InsuranceFormResult({
+    required this.allowanceMiles,
+    required this.periodStartMileage,
+    required this.periodStart,
+    required this.periodEnd,
+  });
+}
+
+class _InsuranceSetupDialog extends StatefulWidget {
+  final int currentOdometer;
+  final DateTime today;
+  final InsuranceData? insurance;
+
+  const _InsuranceSetupDialog({
+    required this.currentOdometer,
+    required this.today,
+    this.insurance,
+  });
+
+  @override
+  State<_InsuranceSetupDialog> createState() => _InsuranceSetupDialogState();
+}
+
+class _InsuranceSetupDialogState extends State<_InsuranceSetupDialog> {
+  late final TextEditingController _allowanceCtrl;
+  late final TextEditingController _startMilesCtrl;
+  late final TextEditingController _startDateCtrl;
+  late final TextEditingController _endDateCtrl;
+  DateTime? _startDate;
+  DateTime? _endDate;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final ins = widget.insurance;
+    _allowanceCtrl = TextEditingController(text: ins == null ? '' : '${ins.allowanceMiles}');
+    _startMilesCtrl = TextEditingController(
+      text: ins == null ? '${widget.currentOdometer}' : '${ins.periodStartMileage}',
+    );
+    _startDate = ins == null
+        ? DateTime(widget.today.year, widget.today.month, widget.today.day)
+        : ins.periodStart;
+    _endDate = ins?.periodEnd;
+    _startDateCtrl = TextEditingController(
+      text: _startDate == null ? '' : _fmtFieldDate(_startDate!),
+    );
+    _endDateCtrl = TextEditingController(
+      text: _endDate == null ? '' : _fmtFieldDate(_endDate!),
+    );
+  }
+
+  @override
+  void dispose() {
+    _allowanceCtrl.dispose();
+    _startMilesCtrl.dispose();
+    _startDateCtrl.dispose();
+    _endDateCtrl.dispose();
+    super.dispose();
+  }
+
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  Future<void> _pickStartDate() async {
+    final picked = await _pickDialogDate(
+      context,
+      initialDate: _startDate ?? widget.today,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100, 12, 31),
+      accent: _insDeep,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _startDate = picked;
+      _startDateCtrl.text = _fmtFieldDate(picked);
+      _error = null;
+    });
+  }
+
+  Future<void> _pickEndDate() async {
+    final lastDate = DateTime(2100, 12, 31);
+    var firstDate = _startDate == null
+        ? DateTime(1900)
+        : _startDate!.add(const Duration(days: 1));
+    if (firstDate.isAfter(lastDate)) firstDate = lastDate;
+    var initialDate = _endDate ??
+        (_startDate == null ? widget.today : _startDate!.add(const Duration(days: 365)));
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final picked = await _pickDialogDate(
+      context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      accent: _insDeep,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _endDate = picked;
+      _endDateCtrl.text = _fmtFieldDate(picked);
+      _error = null;
+    });
+  }
+
+  void _submit() {
+    try {
+      final allowanceText = _allowanceCtrl.text.trim();
+      if (allowanceText.isEmpty) {
+        throw const FormatException('Mileage allowance is required');
+      }
+      final allowance = CarData.parseMiles(allowanceText);
+      if (allowance <= 0) {
+        throw const FormatException('Allowance must be above zero');
+      }
+      final startMilesText = _startMilesCtrl.text.trim();
+      if (startMilesText.isEmpty) {
+        throw const FormatException('Reading at period start is required');
+      }
+      final startMiles = CarData.parseMiles(startMilesText);
+      if (widget.currentOdometer > 0 && startMiles > widget.currentOdometer) {
+        throw const FormatException('Period start mileage cannot exceed odometer');
+      }
+      final start = _startDate;
+      if (start == null) {
+        throw const FormatException('Period start date is required');
+      }
+      final end = _endDate;
+      if (end == null) {
+        throw const FormatException('Period end date is required');
+      }
+      CarData.requireInsuranceValid(allowance, start, end);
+      Navigator.pop(
+        context,
+        _InsuranceFormResult(
+          allowanceMiles: allowance,
+          periodStartMileage: startMiles,
+          periodStart: start,
+          periodEnd: end,
+        ),
+      );
+    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+    }
+  }
+
+  InputDecoration _dateDecoration(String hint) => _dialogDecoration(
+        deep: _insDeep,
+        edge: _insEdge,
+        hint: hint,
+        hintColor: _dialogText,
+        suffixIcon: const Padding(
+          padding: EdgeInsets.only(right: 12),
+          child: Icon(Icons.calendar_today_outlined, color: _dialogText, size: 20),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return _SetupDialogFrame(
+      fill: _insFill,
+      deep: _insDeep,
+      edge: _insEdge,
+      icon: Icons.verified_user_outlined,
+      title: 'Insurance',
+      error: _error,
+      actions: _dialogButtons(
+        context,
+        deep: _insDeep,
+        edge: _insEdge,
+        saveLabel: 'Save insurance',
+        onSave: _submit,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Set up insurance tracking',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'You set the limit. These miles are the maximum for the whole insurance period, from its start until it ends.',
+            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 16),
+          _dialogLabel('Mileage allowance (miles)'),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _insDeep, width: 1.2),
+            ),
+            child: TextField(
+              controller: _allowanceCtrl,
+              keyboardType: TextInputType.number,
+              onChanged: _clearError,
+              style: const TextStyle(color: _dialogText, fontSize: 16),
+              decoration: _dialogDecoration(
+                deep: _insDeep,
+                edge: _insEdge,
+                hint: 'e.g. 8,000',
+                highlighted: true,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _dialogLabel('Reading at period start'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _startMilesCtrl,
+            keyboardType: TextInputType.number,
+            onChanged: _clearError,
+            style: const TextStyle(color: _dialogText, fontSize: 16),
+            decoration: _dialogDecoration(deep: _insDeep, edge: _insEdge),
+          ),
+          const SizedBox(height: 14),
+          _dialogLabel('Period start date'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _startDateCtrl,
+            readOnly: true,
+            onTap: _pickStartDate,
+            style: const TextStyle(color: _dialogText, fontSize: 16),
+            decoration: _dateDecoration('dd / mm / yyyy'),
+          ),
+          const SizedBox(height: 14),
+          _dialogLabel('Period end date'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _endDateCtrl,
+            readOnly: true,
+            onTap: _pickEndDate,
+            style: const TextStyle(color: _dialogText, fontSize: 16),
+            decoration: _dateDecoration('dd / mm / yyyy'),
+          ),
+          const SizedBox(height: 8),
+        ],
       ),
     );
   }
