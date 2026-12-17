@@ -410,14 +410,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               _odometerPanel(data, today),
               const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _oilCard(data, today)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _insuranceCard(data, today)),
-                ],
-              ),
+              _oilCard(data, today),
+              const SizedBox(height: 12),
+              _insuranceCard(data, today),
               const SizedBox(height: 20),
               Row(
                 children: [
