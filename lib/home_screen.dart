@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -74,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     if (!_loading && mounted) setState(() => _loading = true);
     try {
+      await _saveQueue;
       final store = await _dataStore();
       final d = await store.load();
       if (!mounted) return;
@@ -95,16 +97,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime get _today =>
       DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
 
-  Future<void> _save(CarData d, {bool allowWhileLoadError = false}) async {
+  Future<void> _saveQueue = Future<void>.value();
+
+  Future<void> _enqueueSave(
+    CarData Function(CarData current) transform, {
+    bool allowWhileLoadError = false,
+  }) {
+    final previous = _saveQueue;
+    final current = _runSave(previous, transform, allowWhileLoadError);
+    _saveQueue = current.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return current;
+  }
+
+  Future<void> _runSave(
+    Future<void> previous,
+    CarData Function(CarData current) transform,
+    bool allowWhileLoadError,
+  ) async {
+    await previous;
     if (_loadError != null && !allowWhileLoadError) {
       throw StateError('Saved data could not be loaded');
     }
     try {
+      final next = transform(_data);
       final store = await _dataStore();
-      await store.save(d);
+      await store.save(next);
       if (!mounted) return;
       setState(() {
-        _data = d;
+        _data = next;
         _loadError = null;
         _persistence = _PersistenceStatus.saved;
       });
@@ -150,9 +173,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (newOdo == null || !mounted) return;
     try {
-      final different = newOdo != _data.odometerMiles;
-      final updated = different ? _today : _data.odometerUpdated;
-      await _save(_data.copyWith(odometerMiles: newOdo, odometerUpdated: updated));
+      await _enqueueSave((current) {
+        final different = newOdo != current.odometerMiles;
+        final updated = different ? _today : current.odometerUpdated;
+        return current.copyWith(odometerMiles: newOdo, odometerUpdated: updated);
+      });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -170,12 +195,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (result == null) return;
     try {
-      await _save(_data.copyWith(
-        oil: OilData(
-          lastChangeDate: result.date,
-          mileageAtChange: result.mileageAtChange,
-        ),
-      ));
+      await _enqueueSave((current) => current.copyWith(
+            oil: OilData(
+              lastChangeDate: result.date,
+              mileageAtChange: result.mileageAtChange,
+            ),
+          ));
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -194,14 +219,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (result == null) return;
     try {
-      await _save(_data.copyWith(
-        insurance: InsuranceData(
-          allowanceMiles: result.allowanceMiles,
-          periodStartMileage: result.periodStartMileage,
-          periodStart: result.periodStart,
-          periodEnd: result.periodEnd,
-        ),
-      ));
+      await _enqueueSave((current) => current.copyWith(
+            insurance: InsuranceData(
+              allowanceMiles: result.allowanceMiles,
+              periodStartMileage: result.periodStartMileage,
+              periodStart: result.periodStart,
+              periodEnd: result.periodEnd,
+            ),
+          ));
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -220,18 +245,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (result == null || !mounted) return;
     try {
-      CarData newData = _data;
-      if (result.motRenewal == null) {
-        newData = newData.copyWith(clearMot: true);
-      } else {
-        newData = newData.copyWith(motRenewal: result.motRenewal);
-      }
-      if (result.permitRenewal == null) {
-        newData = newData.copyWith(clearPermit: true);
-      } else {
-        newData = newData.copyWith(permitRenewal: result.permitRenewal);
-      }
-      await _save(newData);
+      await _enqueueSave((current) {
+        CarData newData = current;
+        if (result.motRenewal == null) {
+          newData = newData.copyWith(clearMot: true);
+        } else {
+          newData = newData.copyWith(motRenewal: result.motRenewal);
+        }
+        if (result.permitRenewal == null) {
+          newData = newData.copyWith(clearPermit: true);
+        } else {
+          newData = newData.copyWith(permitRenewal: result.permitRenewal);
+        }
+        return newData;
+      });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -303,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (_) => _RestorePreviewDialog(backup: backup, current: _data),
       );
       if (confirm != true) return;
-      await _save(backup, allowWhileLoadError: true);
+      await _enqueueSave((_) => backup, allowWhileLoadError: true);
       if (mounted) _snack('Restored');
     } catch (_) {
       _snack('Could not restore the backup. Nothing was changed. Please try again.', error: true);

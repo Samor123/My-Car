@@ -176,4 +176,75 @@ void main() {
     expect((await store.load()).toJson(), good.toJson());
     expect(await File('${dir.path}/data.json.tmp').exists(), isFalse);
   });
+
+  test('overlapping saves are serialized and final file has the last update',
+      () async {
+    final updates = List<CarData>.generate(
+      8,
+      (i) => validData().copyWith(odometerMiles: 1300 + i),
+    );
+    await Future.wait(updates.map(store.save));
+
+    expect((await store.load()).toJson(), updates.last.toJson());
+    final names = await dir
+        .list()
+        .map((e) => e.path.split(Platform.pathSeparator).last)
+        .toList();
+    expect(names, <String>['data.json']);
+  });
+
+  test('separate stores writing the same folder leave one valid file and no temp files',
+      () async {
+    final other = DataStore(dir);
+    final a = validData().copyWith(odometerMiles: 1300);
+    final b = validData().copyWith(odometerMiles: 1400);
+
+    await Future.wait(<Future<void>>[store.save(a), other.save(b)]);
+
+    final loaded = await store.load();
+    expect(
+      loaded.toJson(),
+      anyOf(equals(a.toJson()), equals(b.toJson())),
+    );
+    final names = await dir
+        .list()
+        .map((e) => e.path.split(Platform.pathSeparator).last)
+        .toList();
+    expect(names, <String>['data.json']);
+  });
+
+  test('failed write leaves previous data intact and removes its temp file',
+      () async {
+    final good = validData();
+    await store.save(good);
+    final before = await dataFile().readAsString();
+
+    if (Platform.isWindows) {
+      final result = await Process.run('attrib', <String>['+R', dataFile().path]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    } else {
+      final result = await Process.run('chmod', <String>['555', dir.path]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }
+
+    try {
+      await expectLater(
+        store.save(good.copyWith(odometerMiles: 1500)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await dataFile().readAsString(), before);
+      expect((await store.load()).toJson(), good.toJson());
+      final names = await dir
+          .list()
+          .map((e) => e.path.split(Platform.pathSeparator).last)
+          .toList();
+      expect(names, <String>['data.json']);
+    } finally {
+      if (Platform.isWindows) {
+        await Process.run('attrib', <String>['-R', dataFile().path]);
+      } else {
+        await Process.run('chmod', <String>['755', dir.path]);
+      }
+    }
+  });
 }

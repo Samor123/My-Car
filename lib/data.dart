@@ -260,6 +260,9 @@ class DataStore {
 
   DataStore(this.baseDir);
 
+  static int _tmpCounter = 0;
+  Future<void> _pendingSave = Future<void>.value();
+
   File get _file => File('${baseDir.path}/data.json');
 
   Future<CarData> load() async {
@@ -277,10 +280,33 @@ class DataStore {
     // Validate the exact document before touching disk so a file the app
     // cannot load is never written.
     CarData.fromJson(json);
+    final previous = _pendingSave;
+    final operation = previous.then((_) => _write(jsonEncode(json)));
+    _pendingSave = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    await operation;
+  }
+
+  Future<void> _write(String encoded) async {
     await baseDir.create(recursive: true);
-    final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(json), flush: true);
-    await tmp.rename(_file.path);
+    final tmpName =
+        '${_file.path}.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.${_tmpCounter++}';
+    final tmp = File(tmpName);
+    try {
+      await tmp.writeAsString(encoded, flush: true);
+      await tmp.rename(_file.path);
+    } catch (_) {
+      try {
+        if (await tmp.exists()) {
+          await tmp.delete();
+        }
+      } catch (_) {
+        // Keep the original write failure; never mask it with cleanup errors.
+      }
+      rethrow;
+    }
   }
 }
 

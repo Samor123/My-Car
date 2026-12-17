@@ -22,11 +22,24 @@ Future<Directory> appDataDir() async {
   return Directory.current;
 }
 
-DataStore? _store;
+Future<DataStore>? _storeFuture;
 
-Future<DataStore> dataStore() async {
-  _store ??= DataStore(await appDataDir());
-  return _store!;
+Future<DataStore> dataStore() {
+  final pending = _storeFuture;
+  if (pending != null) return pending;
+  final future = _createDataStore();
+  _storeFuture = future;
+  return future;
+}
+
+Future<DataStore> _createDataStore() async {
+  try {
+    return DataStore(await appDataDir());
+  } catch (_) {
+    // Allow a later retry instead of caching a failed initialization forever.
+    _storeFuture = null;
+    rethrow;
+  }
 }
 
 Future<bool> exportDataFile(String json, String name) async {
