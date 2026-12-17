@@ -63,3 +63,22 @@ Future<String?> importDataFile() async {
   }
   return null;
 }
+
+/// Maps backup bridge failures to short, user-safe messages.
+String backupFailureMessage(Object error, {required bool exporting}) {
+  if (error is PlatformException) {
+    if (error.code == 'FILE_TOO_LARGE') {
+      return exporting
+          ? 'The backup is too large to save. The maximum size is 1 MiB.'
+          : 'The backup file is too large. The maximum size is 1 MiB. Nothing was changed.';
+    }
+    if (error.code == 'IO_ERROR') {
+      return exporting
+          ? 'Could not save the backup. Please try again.'
+          : 'Could not read the backup file. Nothing was changed. Please try again.';
+    }
+  }
+  return exporting
+      ? 'Could not save the backup. Please try again.'
+      : 'Could not restore the backup. Nothing was changed. Please try again.';
+}

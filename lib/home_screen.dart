@@ -297,8 +297,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } else {
         _snack('Export cancelled');
       }
-    } catch (_) {
-      _snack('Could not save the backup. Please try again.', error: true);
+    } catch (e) {
+      _snack(backupFailureMessage(e, exporting: true), error: true);
     }
   }
 
@@ -309,12 +309,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreBackup() async {
+    String? content;
     try {
-      final content = await importDataFile();
-      if (content == null) {
-        _snack('Restore cancelled');
-        return;
-      }
+      content = await importDataFile();
+    } catch (e) {
+      _snack(backupFailureMessage(e, exporting: false), error: true);
+      return;
+    }
+    if (content == null) {
+      _snack('Restore cancelled');
+      return;
+    }
+    try {
       CarData backup;
       try {
         final decoded = _jsonDecode(content);
