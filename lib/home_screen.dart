@@ -530,7 +530,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           Row(
             children: [
-              Icon(Icons.shield, color: deep),
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(Icons.shield, color: deep, size: 24),
+                    const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
+                  ],
+                ),
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: empty
