@@ -40,6 +40,40 @@ void main() {
         permitRenewal: null,
       );
 
+  group('load distinguishes missing file from failures', () {
+    test('missing file returns the normal empty state', () async {
+      final loaded = await store.load();
+      expect(loaded.toJson(), CarData.empty().toJson());
+      expect(await dataFile().exists(), isFalse);
+    });
+
+    test('corrupt JSON is a load error, not empty state', () async {
+      await dataFile().writeAsString('{not valid json');
+      await expectLater(store.load(), throwsFormatException);
+    });
+
+    test('unsupported schema is a load error, not empty state', () async {
+      await dataFile().writeAsString(
+        jsonEncode(<String, dynamic>{
+          'schemaVersion': CarData.knownSchemaVersion + 1,
+          'odometerMiles': 1200,
+        }),
+      );
+      await expectLater(store.load(), throwsFormatException);
+    });
+
+    test('IO read failure is a load error, not empty state', () async {
+      await dataFile().writeAsBytes(<int>[0xff, 0xfe, 0xfd]);
+      await expectLater(store.load(), throwsA(isA<FileSystemException>()));
+    });
+
+    test('failed load leaves the file untouched', () async {
+      await dataFile().writeAsString('{bad json');
+      await expectLater(store.load(), throwsFormatException);
+      expect(await dataFile().readAsString(), '{bad json');
+    });
+  });
+
   test('saved file always round-trips', () async {
     final data = validData();
     await store.save(data);

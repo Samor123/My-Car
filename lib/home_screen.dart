@@ -15,8 +15,27 @@ String todayIso() {
   return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 }
 
+enum _PersistenceStatus { loaded, saved, failed }
+
+String _loadFailureMessage(Object error) {
+  if (error is FormatException) {
+    return 'The saved data file is damaged or from a newer version. It has not been changed. Retry, or restore a valid backup.';
+  }
+  return 'The saved data file could not be opened. It has not been changed. Retry, or restore a valid backup.';
+}
+
+String _saveFailureMessage(Object error) {
+  if (error is FormatException) {
+    final msg = error.message.toString().trim();
+    if (msg.isNotEmpty) return msg;
+  }
+  return 'Could not save your changes. Please try again.';
+}
+
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final DataStore? store;
+
+  const HomeScreen({super.key, this.store});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -25,6 +44,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   CarData _data = CarData.empty();
   bool _loading = true;
+  String? _loadError;
+  _PersistenceStatus _persistence = _PersistenceStatus.loaded;
   bool _oilExpanded = false;
   bool _insExpanded = false;
 
@@ -48,28 +69,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<DataStore> _dataStore() async => widget.store ?? await dataStore();
+
   Future<void> _load() async {
+    if (!_loading && mounted) setState(() => _loading = true);
     try {
-      final store = await dataStore();
+      final store = await _dataStore();
       final d = await store.load();
-      if (mounted) {
-        setState(() {
-          _data = d;
-          _loading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _data = d;
+        _loadError = null;
+        _persistence = _PersistenceStatus.loaded;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loadError = _loadFailureMessage(e);
+        _loading = false;
+      });
     }
   }
 
   DateTime get _today =>
       DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
 
-  Future<void> _save(CarData d) async {
-    final store = await dataStore();
-    await store.save(d);
-    if (mounted) setState(() => _data = d);
+  Future<void> _save(CarData d, {bool allowWhileLoadError = false}) async {
+    if (_loadError != null && !allowWhileLoadError) {
+      throw StateError('Saved data could not be loaded');
+    }
+    try {
+      final store = await _dataStore();
+      await store.save(d);
+      if (!mounted) return;
+      setState(() {
+        _data = d;
+        _loadError = null;
+        _persistence = _PersistenceStatus.saved;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _persistence = _PersistenceStatus.failed);
+      rethrow;
+    }
   }
 
   void _snack(String msg, {bool error = false}) {
@@ -83,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ---------- forms ----------
 
   Future<void> _showSettings() async {
+    if (_loadError != null) return;
     final action = await showDialog<_SettingsAction>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
@@ -99,6 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showUpdateReading() async {
+    if (_loadError != null) return;
     final newOdo = await showDialog<int>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
@@ -110,11 +154,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final updated = different ? _today : _data.odometerUpdated;
       await _save(_data.copyWith(odometerMiles: newOdo, odometerUpdated: updated));
     } catch (e) {
-      _snack(e.toString().replaceFirst('FormatException: ', ''), error: true);
+      _snack(_saveFailureMessage(e), error: true);
     }
   }
 
   Future<void> _showOilForm() async {
+    if (_loadError != null) return;
     final result = await showDialog<_OilFormResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -132,11 +177,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ));
     } catch (e) {
-      _snack(e.toString().replaceFirst('FormatException: ', ''), error: true);
+      _snack(_saveFailureMessage(e), error: true);
     }
   }
 
   Future<void> _showInsuranceForm() async {
+    if (_loadError != null) return;
     final result = await showDialog<_InsuranceFormResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
@@ -157,11 +203,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ));
     } catch (e) {
-      _snack(e.toString().replaceFirst('FormatException: ', ''), error: true);
+      _snack(_saveFailureMessage(e), error: true);
     }
   }
 
   Future<void> _showRenewalForm() async {
+    if (_loadError != null) return;
     final result = await showDialog<_RenewalDatesResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
@@ -186,15 +233,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       await _save(newData);
     } catch (e) {
-      _snack(e.toString().replaceFirst('FormatException: ', ''), error: true);
+      _snack(_saveFailureMessage(e), error: true);
     }
   }
 
   Future<void> _showYourData() async {
+    if (_loadError != null) return;
     final action = await showDialog<_DataAction>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => const _YourDataDialog(),
+      builder: (_) => _YourDataDialog(status: _persistence),
     );
     if (action == null || !mounted) return;
     if (action == _DataAction.export) {
@@ -205,6 +253,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _exportBackup() async {
+    if (_loadError != null) {
+      _snack('Your saved data could not be loaded. Retry or restore a backup.', error: true);
+      return;
+    }
     try {
       final iso = todayIso();
       final exportData = _data.copyWith(schemaVersion: CarData.knownSchemaVersion, exportedAt: iso);
@@ -218,8 +270,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } else {
         _snack('Export cancelled');
       }
-    } catch (e) {
-      _snack('Export failed: $e', error: true);
+    } catch (_) {
+      _snack('Could not save the backup. Please try again.', error: true);
     }
   }
 
@@ -251,10 +303,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         builder: (_) => _RestorePreviewDialog(backup: backup, current: _data),
       );
       if (confirm != true) return;
-      await _save(backup);
+      await _save(backup, allowWhileLoadError: true);
       if (mounted) _snack('Restored');
-    } catch (e) {
-      _snack('Restore failed: $e', error: true);
+    } catch (_) {
+      _snack('Could not restore the backup. Nothing was changed. Please try again.', error: true);
     }
   }
 
@@ -296,10 +348,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ],
                 ),
                 child: IconButton(
-                  onPressed: _showSettings,
+                  onPressed: _loadError == null ? _showSettings : null,
                   tooltip: 'Settings',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.settings_rounded, color: Color(0xff175cd3), size: 24),
+                  icon: Icon(
+                    Icons.settings_rounded,
+                    color: _loadError == null
+                        ? const Color(0xff175cd3)
+                        : const Color(0xff8a97a8),
+                    size: 24,
+                  ),
                 ),
               ),
             ),
@@ -307,29 +365,102 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 4),
-              _odometerPanel(data, today),
-              const SizedBox(height: 20),
-              _oilCard(data, today),
-              const SizedBox(height: 12),
-              _insuranceCard(data, today),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(child: _renewalCircle('MOT Renewal', data.motRenewal, today)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _renewalCircle('Permit Renewal', data.permitRenewal, today)),
-                ],
+        child: _loadError != null
+            ? _loadErrorView(_loadError!)
+            : SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 4),
+                    _odometerPanel(data, today),
+                    const SizedBox(height: 20),
+                    _oilCard(data, today),
+                    const SizedBox(height: 12),
+                    _insuranceCard(data, today),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(child: _renewalCircle('MOT Renewal', data.motRenewal, today)),
+                        const SizedBox(width: 12),
+                        Expanded(child: _renewalCircle('Permit Renewal', data.permitRenewal, today)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-            ],
+      ),
+    );
+  }
+
+  Widget _loadErrorView(String message) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xfffecdca)),
+              boxShadow: const [
+                BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Color(0xffd92d20), size: 40),
+                const SizedBox(height: 12),
+                const Text(
+                  'Could not load your data',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xff0f1b2d),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xff5b6b82), fontSize: 14, height: 1.4),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _load,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xff175cd3),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  child: const Text('Retry'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _restoreBackup,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xff0f1b2d),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    side: const BorderSide(color: Color(0xffdde4ee), width: 1.2),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  child: const Text('Restore from backup'),
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+        ],
       ),
     );
   }
@@ -1991,10 +2122,18 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
 }
 
 class _YourDataDialog extends StatelessWidget {
-  const _YourDataDialog();
+  final _PersistenceStatus status;
+
+  const _YourDataDialog({required this.status});
 
   @override
   Widget build(BuildContext context) {
+    final failed = status == _PersistenceStatus.failed;
+    final label = switch (status) {
+      _PersistenceStatus.loaded => 'Status: Loaded',
+      _PersistenceStatus.saved => 'Status: Saved',
+      _PersistenceStatus.failed => 'Status: Save failed',
+    };
     return _PremiumDialogFrame(
       icon: Icons.folder_shared_rounded,
       title: 'Your data',
@@ -2012,19 +2151,25 @@ class _YourDataDialog extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xffeaf7ef),
+              color: failed ? const Color(0xfffef3f2) : const Color(0xffeaf7ef),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xffbfe5ce)),
+              border: Border.all(
+                color: failed ? const Color(0xfffecdca) : const Color(0xffbfe5ce),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(Icons.check_circle_rounded, color: Color(0xff15803d), size: 26),
+                Icon(
+                  failed ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+                  color: failed ? const Color(0xffd92d20) : const Color(0xff15803d),
+                  size: 26,
+                ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Status: Saved',
+                    label,
                     style: TextStyle(
-                      color: _dialogText,
+                      color: failed ? const Color(0xffd92d20) : _dialogText,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
