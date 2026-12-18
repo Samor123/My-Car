@@ -548,17 +548,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           const Text('Odometer', style: TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                formatThousands(data.odometerMiles),
-                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(width: 6),
-              const Text('miles', style: TextStyle(color: Colors.white70, fontSize: 16)),
-            ],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  formatThousands(data.odometerMiles),
+                  style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(width: 6),
+                const Text('miles', style: TextStyle(color: Colors.white70, fontSize: 16)),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -614,8 +619,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             children: [
               Icon(Icons.water_drop, color: deep),
               const SizedBox(width: 6),
-              Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
-              const Spacer(),
+              Expanded(
+                child: Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
+              ),
               SizedBox(
                 width: 40,
                 height: 40,
@@ -629,18 +635,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                figure,
-                style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-              ),
-              if (!empty && status != 'On track') ...[
-                const SizedBox(width: 8),
-                _statusPill(status),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  figure,
+                  style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                ),
+                if (!empty && status != 'On track') ...[
+                  const SizedBox(width: 8),
+                  _statusPill(status),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           ClipRRect(
@@ -655,8 +666,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(usage, style: TextStyle(color: deep, fontSize: 13)),
-              const Spacer(),
+              Expanded(
+                child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
+              ),
+              const SizedBox(width: 4),
               GestureDetector(
                 onTap: () => setState(() => _oilExpanded = !_oilExpanded),
                 child: Icon(
@@ -768,18 +781,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                figure,
-                style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-              ),
-              if (!empty && status != 'On track') ...[
-                const SizedBox(width: 8),
-                _statusPill(status),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  figure,
+                  style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                ),
+                if (!empty && status != 'On track') ...[
+                  const SizedBox(width: 8),
+                  _statusPill(status),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           ClipRRect(
@@ -794,8 +812,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(usage, style: TextStyle(color: deep, fontSize: 13)),
-              const Spacer(),
+              Expanded(
+                child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
+              ),
+              const SizedBox(width: 4),
               GestureDetector(
                 onTap: () => setState(() => _insExpanded = !_insExpanded),
                 child: Icon(
@@ -812,11 +832,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             else ...[
               // period time bar
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(fmtDate(ins.periodStart), style: TextStyle(color: deep, fontSize: 12)),
-                  Text('${insuranceTimePercent(ins.periodStart, ins.periodEnd, today)}%', style: TextStyle(color: deep, fontSize: 12)),
-                  Text(fmtDate(ins.periodEnd), style: TextStyle(color: deep, fontSize: 12)),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(fmtDate(ins.periodStart), style: TextStyle(color: deep, fontSize: 12)),
+                    ),
+                  ),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        '${insuranceTimePercent(ins.periodStart, ins.periodEnd, today)}%',
+                        style: TextStyle(color: deep, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(fmtDate(ins.periodEnd), style: TextStyle(color: deep, fontSize: 12)),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -872,34 +912,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       fraction = renewalRingFraction(date, today);
     }
     final deep = const Color(0xff0f766e);
-    return Column(
-      children: [
-        SizedBox(
-          width: 134,
-          height: 134,
-          child: CustomPaint(
-            painter: _RingPainter(set: has, fraction: fraction),
-            child: Center(
-              child: has
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (expired)
-                          Text('Expired', style: TextStyle(color: deep, fontSize: 16, fontWeight: FontWeight.w600))
-                        else ...[
-                          Text('$days', style: TextStyle(color: deep, fontSize: 22, fontWeight: FontWeight.w600)),
-                          const Text('days left', style: TextStyle(color: Color(0xff0f766e), fontSize: 11)),
-                        ],
-                      ],
-                    )
-                  : const Text('Not set', style: TextStyle(color: Color(0xff5b6b82), fontSize: 14)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final diameter = constraints.maxWidth.isFinite
+            ? math.min(134.0, constraints.maxWidth)
+            : 134.0;
+        return Column(
+          children: [
+            SizedBox(
+              width: diameter,
+              height: diameter,
+              child: CustomPaint(
+                painter: _RingPainter(set: has, fraction: fraction),
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(diameter * 0.14),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: has
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (expired)
+                                  Text('Expired', style: TextStyle(color: deep, fontSize: 16, fontWeight: FontWeight.w600))
+                                else ...[
+                                  Text('$days', style: TextStyle(color: deep, fontSize: 22, fontWeight: FontWeight.w600)),
+                                  const Text('days left', style: TextStyle(color: Color(0xff0f766e), fontSize: 11)),
+                                ],
+                              ],
+                            )
+                          : const Text('Not set', style: TextStyle(color: Color(0xff5b6b82), fontSize: 14)),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(title, style: const TextStyle(color: Color(0xff0f1b2d), fontSize: 14)),
-        Text(has ? fmtDate(date) : 'Not set', style: const TextStyle(color: Color(0xff5b6b82), fontSize: 14)),
-      ],
+            const SizedBox(height: 6),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xff0f1b2d), fontSize: 14),
+            ),
+            Text(
+              has ? fmtDate(date) : 'Not set',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xff5b6b82), fontSize: 14),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -2297,30 +2358,54 @@ class _CompareRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const labelStyle = TextStyle(
+      color: _dialogDim,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+    );
+    const valueStyle = TextStyle(
+      color: _dialogText,
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+    );
+    final value = '$backup → $current';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: _dialogDim,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+          if (largeText || constraints.maxWidth < 200) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: labelStyle),
+                const SizedBox(height: 2),
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(value, style: valueStyle),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: Text(label, style: labelStyle)),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.55),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(value, style: valueStyle),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '$backup → $current',
-            style: const TextStyle(
-              color: _dialogText,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
