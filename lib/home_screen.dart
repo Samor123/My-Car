@@ -916,11 +916,15 @@ Future<DateTime?> _pickDialogDate(
   required DateTime lastDate,
   required Color accent,
 }) async {
+  final first = DateTime(firstDate.year, firstDate.month, firstDate.day);
+  var last = DateTime(lastDate.year, lastDate.month, lastDate.day);
+  if (last.isBefore(first)) last = first;
+  final initial = clampDateToRange(initialDate, first, last);
   final picked = await showDatePicker(
     context: context,
-    initialDate: initialDate,
-    firstDate: firstDate,
-    lastDate: lastDate,
+    initialDate: initial,
+    firstDate: first,
+    lastDate: last,
     builder: (ctx, child) {
       final theme = Theme.of(ctx);
       return Theme(
@@ -1295,20 +1299,24 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
     setState(() {
       _startDate = picked;
       _startDateCtrl.text = _fmtFieldDate(picked);
+      final end = _endDate;
+      if (end != null && !end.isAfter(picked)) {
+        _endDate = null;
+        _endDateCtrl.clear();
+      }
       _error = null;
     });
   }
 
   Future<void> _pickEndDate() async {
-    final lastDate = DateTime(2100, 12, 31);
-    var firstDate = _startDate == null
-        ? DateTime(1900)
-        : _startDate!.add(const Duration(days: 1));
-    if (firstDate.isAfter(lastDate)) firstDate = lastDate;
-    var initialDate = _endDate ??
-        (_startDate == null ? widget.today : _startDate!.add(const Duration(days: 365)));
-    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
-    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+    final upperBound = DateTime(2100, 12, 31);
+    final start = _startDate;
+    final firstDate = start == null ? DateTime(1900) : addCalendarDays(start, 1);
+    final lastDate = firstDate.isAfter(upperBound)
+        ? addCalendarDays(firstDate, 365)
+        : upperBound;
+    final initialDate =
+        _endDate ?? (start == null ? widget.today : addCalendarDays(start, 365));
     final picked = await _pickDialogDate(
       context,
       initialDate: initialDate,

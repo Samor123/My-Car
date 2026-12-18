@@ -4,6 +4,23 @@ int dayNumber(DateTime d) => DateTime.utc(d.year, d.month, d.day)
     .difference(DateTime.utc(1970, 1, 1))
     .inDays;
 
+/// Adds calendar days to a date-only value. Calendar normalization avoids
+/// duration-based drift across daylight-saving transitions.
+DateTime addCalendarDays(DateTime date, int days) =>
+    DateTime(date.year, date.month, date.day + days);
+
+/// Clamps [date] to the inclusive date-only range [firstDate]..[lastDate].
+DateTime clampDateToRange(DateTime date, DateTime firstDate, DateTime lastDate) {
+  final d = dayNumber(date);
+  if (d < dayNumber(firstDate)) {
+    return DateTime(firstDate.year, firstDate.month, firstDate.day);
+  }
+  if (d > dayNumber(lastDate)) {
+    return DateTime(lastDate.year, lastDate.month, lastDate.day);
+  }
+  return DateTime(date.year, date.month, date.day);
+}
+
 double clampDouble(double v, double lo, double hi) {
   if (v < lo) return lo;
   if (v > hi) return hi;
