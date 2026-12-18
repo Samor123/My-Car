@@ -221,6 +221,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (_) => _OilChangeDialog(
         currentOdometer: _data.odometerMiles,
         today: _today,
+        oil: _data.oil,
       ),
     );
     if (result == null) return;
@@ -1337,8 +1338,13 @@ class _OilFormResult {
 class _OilChangeDialog extends StatefulWidget {
   final int currentOdometer;
   final DateTime today;
+  final OilData? oil;
 
-  const _OilChangeDialog({required this.currentOdometer, required this.today});
+  const _OilChangeDialog({
+    required this.currentOdometer,
+    required this.today,
+    this.oil,
+  });
 
   @override
   State<_OilChangeDialog> createState() => _OilChangeDialogState();
@@ -1353,9 +1359,14 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
   @override
   void initState() {
     super.initState();
-    _date = DateTime(widget.today.year, widget.today.month, widget.today.day);
+    final oil = widget.oil;
+    _date = oil == null
+        ? DateTime(widget.today.year, widget.today.month, widget.today.day)
+        : oil.lastChangeDate;
     _dateCtrl = TextEditingController(text: _fmtFieldDate(_date));
-    _milesCtrl = TextEditingController(text: '${widget.currentOdometer}');
+    _milesCtrl = TextEditingController(
+      text: oil == null ? '${widget.currentOdometer}' : '${oil.mileageAtChange}',
+    );
   }
 
   @override
@@ -1389,6 +1400,11 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
     try {
       final miles = CarData.parseMiles(_milesCtrl.text);
       if (miles > widget.currentOdometer) {
+        if (widget.currentOdometer == 0) {
+          throw const FormatException(
+            'Update the odometer reading first, then enter the oil-change mileage',
+          );
+        }
         throw const FormatException('Mileage at change cannot exceed odometer');
       }
       Navigator.pop(context, _OilFormResult(date: _date, mileageAtChange: miles));
