@@ -33,6 +33,35 @@ String _saveFailureMessage(Object error) {
   return 'Could not save your changes. Please try again.';
 }
 
+// 90% white over the lightest odometer gradient stop (#175cd3) gives a
+// 5.18:1 contrast ratio (WCAG AA requires 4.5:1 for normal-sized text).
+const Color _odometerSecondary = Color(0xe6ffffff);
+
+Widget _labeledIconButton({
+  required String label,
+  required IconData icon,
+  required VoidCallback? onPressed,
+  Color? color,
+  double? iconSize,
+  EdgeInsetsGeometry padding = EdgeInsets.zero,
+}) {
+  return Semantics(
+    container: true,
+    button: true,
+    enabled: onPressed != null,
+    label: label,
+    onTap: onPressed,
+    excludeSemantics: true,
+    child: IconButton(
+      onPressed: onPressed,
+      tooltip: label,
+      padding: padding,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      icon: Icon(icon, color: color, size: iconSize),
+    ),
+  );
+}
+
 class HomeScreen extends StatefulWidget {
   final DataStore? store;
   final Future<String?> Function()? importBackup;
@@ -400,30 +429,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            // 14dp outer padding centers the 44dp visual box at the original 16dp edge.
+            padding: const EdgeInsets.only(right: 14),
             child: Center(
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xffdde4ee)),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IgnorePointer(
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xffdde4ee)),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _labeledIconButton(
+                      label: 'Settings',
+                      icon: Icons.settings_rounded,
+                      onPressed: _loadError == null ? _showSettings : null,
+                      color: _loadError == null
+                          ? const Color(0xff175cd3)
+                          : const Color(0xff8a97a8),
+                      iconSize: 24,
+                    ),
                   ],
-                ),
-                child: IconButton(
-                  onPressed: _loadError == null ? _showSettings : null,
-                  tooltip: 'Settings',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    Icons.settings_rounded,
-                    color: _loadError == null
-                        ? const Color(0xff175cd3)
-                        : const Color(0xff8a97a8),
-                    size: 24,
-                  ),
                 ),
               ),
             ),
@@ -546,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Odometer', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const Text('Odometer', style: TextStyle(color: _odometerSecondary, fontSize: 12)),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -561,17 +599,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(width: 6),
-                const Text('miles', style: TextStyle(color: Colors.white70, fontSize: 16)),
+                const Text('miles', style: TextStyle(color: _odometerSecondary, fontSize: 16)),
               ],
             ),
           ),
           const SizedBox(height: 6),
           Text(
             data.odometerUpdated == null ? 'Updated —' : 'Updated ${fmtDate(data.odometerUpdated!)}',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 14),
+            style: const TextStyle(color: _odometerSecondary, fontSize: 14),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _detailsToggle({
+    required bool expanded,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return _labeledIconButton(
+      label: expanded ? 'Collapse details' : 'Expand details',
+      icon: expanded ? Icons.expand_less : Icons.expand_more,
+      onPressed: onTap,
+      color: color,
     );
   }
 
@@ -602,7 +653,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final deep = const Color(0xffc2410c);
     final fill = const Color(0xfffde8d8);
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(14),
@@ -613,81 +663,110 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Stack(
             children: [
-              Icon(Icons.water_drop, color: deep),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.water_drop, color: deep),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
+                        ),
+                        const SizedBox(width: 40, height: 40),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            figure,
+                            style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                          ),
+                          if (!empty && status != 'On track') ...[
+                            const SizedBox(width: 8),
+                            _statusPill(status),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
               ),
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: IconButton(
+              Positioned(
+                top: 12,
+                right: 12,
+                child: _labeledIconButton(
+                  label: 'Oil change',
+                  icon: Icons.more_vert,
                   onPressed: _showOilForm,
-                  tooltip: 'Oil change',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(Icons.more_vert, color: deep, size: 20),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  figure,
-                  style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-                ),
-                if (!empty && status != 'On track') ...[
-                  const SizedBox(width: 8),
-                  _statusPill(status),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: empty ? 0 : fraction,
-              minHeight: 8,
-              backgroundColor: const Color(0xffdde4ee),
-              valueColor: AlwaysStoppedAnimation<Color>(deep),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
-              ),
-              const SizedBox(width: 4),
-              GestureDetector(
-                onTap: () => setState(() => _oilExpanded = !_oilExpanded),
-                child: Icon(
-                  _oilExpanded ? Icons.expand_less : Icons.expand_more,
                   color: deep,
+                  iconSize: 20,
                 ),
               ),
             ],
           ),
-          if (_oilExpanded) ...[
-            const SizedBox(height: 8),
-            if (empty)
-              Text('Not set', style: TextStyle(color: deep, fontSize: 13))
-            else ...[
-              Text('Last change ${fmtDate(oil.lastChangeDate)}', style: TextStyle(color: deep, fontSize: 13)),
-              Text('Due at ${formatThousands(oilDueMiles(oil.mileageAtChange))} miles', style: TextStyle(color: deep, fontSize: 13)),
+          Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: empty ? 0 : fraction,
+                        minHeight: 8,
+                        backgroundColor: const Color(0xffdde4ee),
+                        valueColor: AlwaysStoppedAnimation<Color>(deep),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
+                        ),
+                        const SizedBox(width: 4),
+                        const SizedBox(width: 24, height: 24),
+                      ],
+                    ),
+                    if (_oilExpanded) ...[
+                      const SizedBox(height: 8),
+                      if (empty)
+                        Text('Not set', style: TextStyle(color: deep, fontSize: 13))
+                      else ...[
+                        Text('Last change ${fmtDate(oil.lastChangeDate)}', style: TextStyle(color: deep, fontSize: 13)),
+                        Text('Due at ${formatThousands(oilDueMiles(oil.mileageAtChange))} miles', style: TextStyle(color: deep, fontSize: 13)),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 2,
+                right: 4,
+                child: _detailsToggle(
+                  expanded: _oilExpanded,
+                  color: deep,
+                  onTap: () => setState(() => _oilExpanded = !_oilExpanded),
+                ),
+              ),
             ],
-          ],
+          ),
         ],
       ),
     );
@@ -725,7 +804,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final fill = const Color(0xffd9f2e3);
     // title days part colour deep green already
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(14),
@@ -736,143 +814,172 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Stack(
             children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Stack(
-                  alignment: Alignment.center,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.shield, color: deep, size: 24),
-                    const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Icon(Icons.shield, color: deep, size: 24),
+                              const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: empty
+                              ? Text('Insurance', style: TextStyle(color: deep, fontWeight: FontWeight.w600))
+                              : RichText(
+                                  text: TextSpan(
+                                    style: TextStyle(color: deep, fontWeight: FontWeight.w600, fontSize: 14),
+                                    children: [
+                                      const TextSpan(text: 'Insurance · '),
+                                      TextSpan(
+                                        text: daysPhrase.replaceFirst('Insurance · ', ''),
+                                        style: const TextStyle(color: Color(0xff1a7f4b), fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(width: 40, height: 40),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            figure,
+                            style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                          ),
+                          if (!empty && status != 'On track') ...[
+                            const SizedBox(width: 8),
+                            _statusPill(status),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: empty
-                    ? Text('Insurance', style: TextStyle(color: deep, fontWeight: FontWeight.w600))
-                    : RichText(
-                        text: TextSpan(
-                          style: TextStyle(color: deep, fontWeight: FontWeight.w600, fontSize: 14),
+              Positioned(
+                top: 12,
+                right: 12,
+                child: _labeledIconButton(
+                  label: 'Insurance allowance',
+                  icon: Icons.more_vert,
+                  onPressed: _showInsuranceForm,
+                  color: deep,
+                  iconSize: 20,
+                ),
+              ),
+            ],
+          ),
+          Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: empty ? 0 : milesFraction,
+                        minHeight: 8,
+                        backgroundColor: const Color(0xffdde4ee),
+                        valueColor: AlwaysStoppedAnimation<Color>(deep),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
+                        ),
+                        const SizedBox(width: 4),
+                        const SizedBox(width: 24, height: 24),
+                      ],
+                    ),
+                    if (_insExpanded) ...[
+                      const SizedBox(height: 8),
+                      if (empty)
+                        Text('Not set', style: TextStyle(color: deep, fontSize: 13))
+                      else ...[
+                        // period time bar
+                        Row(
                           children: [
-                            const TextSpan(text: 'Insurance · '),
-                            TextSpan(
-                              text: daysPhrase.replaceFirst('Insurance · ', ''),
-                              style: const TextStyle(color: Color(0xff1a7f4b), fontSize: 12, fontWeight: FontWeight.w600),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(fmtDate(ins.periodStart), style: TextStyle(color: deep, fontSize: 12)),
+                              ),
+                            ),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '${insuranceTimePercent(ins.periodStart, ins.periodEnd, today)}%',
+                                  style: TextStyle(color: deep, fontSize: 12),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(fmtDate(ins.periodEnd), style: TextStyle(color: deep, fontSize: 12)),
+                              ),
                             ),
                           ],
                         ),
-                      ),
-              ),
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: IconButton(
-                  onPressed: _showInsuranceForm,
-                  tooltip: 'Insurance allowance',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(Icons.more_vert, color: deep, size: 20),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: timeFraction,
+                            minHeight: 8,
+                            backgroundColor: const Color(0xffdde4ee),
+                            valueColor: AlwaysStoppedAnimation<Color>(deep),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text('Limit at ${formatThousands(insuranceLimitMiles(ins.periodStartMileage, ins.allowanceMiles))} miles', style: TextStyle(color: deep, fontSize: 13)),
+                      ],
+                    ],
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  figure,
-                  style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-                ),
-                if (!empty && status != 'On track') ...[
-                  const SizedBox(width: 8),
-                  _statusPill(status),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: empty ? 0 : milesFraction,
-              minHeight: 8,
-              backgroundColor: const Color(0xffdde4ee),
-              valueColor: AlwaysStoppedAnimation<Color>(deep),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(usage, style: TextStyle(color: deep, fontSize: 13)),
-              ),
-              const SizedBox(width: 4),
-              GestureDetector(
-                onTap: () => setState(() => _insExpanded = !_insExpanded),
-                child: Icon(
-                  _insExpanded ? Icons.expand_less : Icons.expand_more,
+              Positioned(
+                top: 2,
+                right: 4,
+                child: _detailsToggle(
+                  expanded: _insExpanded,
                   color: deep,
+                  onTap: () => setState(() => _insExpanded = !_insExpanded),
                 ),
               ),
             ],
           ),
-          if (_insExpanded) ...[
-            const SizedBox(height: 8),
-            if (empty)
-              Text('Not set', style: TextStyle(color: deep, fontSize: 13))
-            else ...[
-              // period time bar
-              Row(
-                children: [
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(fmtDate(ins.periodStart), style: TextStyle(color: deep, fontSize: 12)),
-                    ),
-                  ),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.center,
-                      child: Text(
-                        '${insuranceTimePercent(ins.periodStart, ins.periodEnd, today)}%',
-                        style: TextStyle(color: deep, fontSize: 12),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(fmtDate(ins.periodEnd), style: TextStyle(color: deep, fontSize: 12)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: timeFraction,
-                  minHeight: 8,
-                  backgroundColor: const Color(0xffdde4ee),
-                  valueColor: AlwaysStoppedAnimation<Color>(deep),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text('Limit at ${formatThousands(insuranceLimitMiles(ins.periodStartMileage, ins.allowanceMiles))} miles', style: TextStyle(color: deep, fontSize: 13)),
-            ],
-          ],
         ],
       ),
     );
@@ -1665,40 +1772,48 @@ Widget _premiumPrimaryButton({
   required VoidCallback onPressed,
   IconData? icon,
 }) {
-  return Container(
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [_premiumBlue, Color(0xff0a3d91)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(16),
-      boxShadow: const [
-        BoxShadow(color: Color(0x33175cd3), blurRadius: 12, offset: Offset(0, 6)),
-      ],
-    ),
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
+  return Semantics(
+    container: true,
+    button: true,
+    enabled: true,
+    label: label,
+    onTap: onPressed,
+    excludeSemantics: true,
+    child: Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [_premiumBlue, Color(0xff0a3d91)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(16),
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+        boxShadow: const [
+          BoxShadow(color: Color(0x33175cd3), blurRadius: 12, offset: Offset(0, 6)),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1946,12 +2061,14 @@ class _PremiumDateField extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (onClear != null)
-              IconButton(
+              _labeledIconButton(
+                label: 'Clear date',
+                icon: Icons.close_rounded,
                 onPressed: onClear,
-                tooltip: 'Clear date',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                icon: const Icon(Icons.close_rounded, size: 20, color: _dialogDim),
+                color: _dialogDim,
+                iconSize: 20,
+                // Keeps the 20dp glyph at its original center inside the 48dp target.
+                padding: const EdgeInsets.only(left: 12),
               ),
             const Padding(
               padding: EdgeInsets.only(right: 14),
