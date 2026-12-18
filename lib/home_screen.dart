@@ -1105,63 +1105,114 @@ class _SetupDialogFrame extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: EdgeInsets.zero,
-      child: FractionallySizedBox(
-        widthFactor: 0.85,
-        heightFactor: 0.85,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: edge, width: 1.2),
-            boxShadow: const [
-              BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 8)),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(icon, color: deep, size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        color: _dialogText,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
+      child: SafeArea(
+        child: FractionallySizedBox(
+          widthFactor: 0.85,
+          heightFactor: 0.85,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final tight = constraints.maxHeight < 260;
+              final compact = tight || constraints.maxHeight < 480 || scale > 1.3;
+              final horizontal = tight ? 12.0 : (compact ? 14.0 : 20.0);
+              final vertical = tight ? 8.0 : (compact ? 10.0 : 18.0);
+              final headerHeight = tight ? 24.0 : (compact ? 34.0 : 42.0);
+              final iconBox = tight ? 24.0 : (compact ? 32.0 : 42.0);
+              final iconSize = tight ? 16.0 : (compact ? 20.0 : 24.0);
+              final errorMaxHeight = tight
+                  ? (constraints.maxHeight - 106).clamp(0.0, 44.0)
+                  : compact
+                      ? (constraints.maxHeight * 0.22).clamp(0.0, 72.0)
+                      : double.infinity;
+              final Widget effectiveActions = compact
+                  ? MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: tight ? 1.0 : 1.3,
+                      child: actions,
+                    )
+                  : actions;
+              return Container(
+                padding: EdgeInsets.fromLTRB(horizontal, vertical, horizontal, vertical),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: edge, width: 1.2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 8)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: headerHeight,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: iconBox,
+                            height: iconBox,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(compact ? 10 : 12),
+                            ),
+                            child: Icon(icon, color: deep, size: iconSize),
+                          ),
+                          SizedBox(width: compact ? 10 : 12),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  color: _dialogText,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.more_vert,
+                            color: _dialogDim,
+                            size: compact ? 18 : 22,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const Icon(Icons.more_vert, color: _dialogDim, size: 22),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Divider(height: 1, thickness: 1, color: edge),
-              ),
-              Expanded(child: SingleChildScrollView(child: body)),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    error!,
-                    style: const TextStyle(color: Color(0xffd92d20), fontSize: 13),
-                  ),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: tight ? 3 : (compact ? 8 : 14),
+                      ),
+                      child: Divider(height: 1, thickness: 1, color: edge),
+                    ),
+                    Expanded(child: SingleChildScrollView(child: body)),
+                    if (error != null)
+                      Padding(
+                        padding: EdgeInsets.only(top: tight ? 4 : (compact ? 6 : 8)),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: errorMaxHeight),
+                          child: SingleChildScrollView(
+                            child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: tight ? 1.1 : (compact ? 1.5 : 3.0),
+                              child: Text(
+                                error!,
+                                style: const TextStyle(
+                                  color: Color(0xffd92d20),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    SizedBox(height: tight ? 4 : (compact ? 8 : 12)),
+                    effectiveActions,
+                  ],
                 ),
-              const SizedBox(height: 12),
-              actions,
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -1709,96 +1760,161 @@ class _PremiumDialogFrame extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       insetPadding: EdgeInsets.zero,
-      child: FractionallySizedBox(
-        widthFactor: 0.85,
-        heightFactor: 0.85,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: const [
-              BoxShadow(color: Colors.black45, blurRadius: 26, offset: Offset(0, 12)),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: ColoredBox(
-              color: Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [_premiumNavy, _premiumBlue],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: Row(
+      child: SafeArea(
+        child: FractionallySizedBox(
+          widthFactor: 0.85,
+          heightFactor: 0.85,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final tight = constraints.maxHeight < 260;
+              final compact = tight || constraints.maxHeight < 520 || scale > 1.3;
+              final horizontal = tight ? 12.0 : (compact ? 14.0 : 20.0);
+              final headerVertical = tight ? 6.0 : (compact ? 12.0 : 20.0);
+              final headerHeight = tight ? 28.0 : (compact ? 36.0 : 52.0);
+              final iconBox = tight ? 24.0 : (compact ? 34.0 : 52.0);
+              final iconSize = tight ? 16.0 : (compact ? 20.0 : 28.0);
+              final errorMaxHeight = tight
+                  ? ((constraints.maxHeight - 102) * 0.6).clamp(0.0, 42.0)
+                  : compact
+                      ? (constraints.maxHeight * 0.22).clamp(0.0, 72.0)
+                      : double.infinity;
+              final Widget effectiveActions = compact
+                  ? MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: tight ? 1.0 : 1.3,
+                      child: actions,
+                    )
+                  : actions;
+              return Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black45, blurRadius: 26, offset: Offset(0, 12)),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(26),
+                  child: ColoredBox(
+                    color: Colors.white,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontal,
+                            vertical: headerVertical,
                           ),
-                          child: Icon(icon, color: Colors.white, size: 28),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [_premiumNavy, _premiumBlue],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: SizedBox(
+                            height: headerHeight,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: iconBox,
+                                  height: iconBox,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(tight ? 8 : (compact ? 10 : 16)),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.18),
+                                    ),
+                                  ),
+                                  child: Icon(icon, color: Colors.white, size: iconSize),
+                                ),
+                                SizedBox(width: tight ? 8 : (compact ? 10 : 14)),
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          subtitle,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.72),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 14),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.72),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontal,
+                              tight ? 8 : (compact ? 12 : 18),
+                              horizontal,
+                              0,
+                            ),
+                            child: body,
                           ),
+                        ),
+                        if (error != null)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontal,
+                              tight ? 4 : (compact ? 6 : 10),
+                              horizontal,
+                              0,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxHeight: errorMaxHeight),
+                              child: SingleChildScrollView(
+                                child: MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: tight ? 1.1 : (compact ? 1.5 : 3.0),
+                                  child: Text(
+                                    error!,
+                                    style: const TextStyle(
+                                      color: Color(0xffd92d20),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            horizontal,
+                            tight ? 4 : (compact ? 8 : 14),
+                            horizontal,
+                            tight ? 6 : (compact ? 10 : 20),
+                          ),
+                          child: effectiveActions,
                         ),
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                      child: body,
-                    ),
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                      child: Text(
-                        error!,
-                        style: const TextStyle(
-                          color: Color(0xffd92d20),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                    child: actions,
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
