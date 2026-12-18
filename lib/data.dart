@@ -282,12 +282,56 @@ class DataStore {
 
   Future<CarData> load() async {
     final f = _file;
-    if (!await f.exists()) {
+    if (await f.exists()) {
+      final text = await f.readAsString();
+      final decoded = jsonDecode(text);
+      return CarData.fromJson(decoded);
+    }
+    final orphan = await _findOrphanTemp();
+    if (orphan == null) {
       return CarData.empty();
     }
-    final text = await f.readAsString();
+    // Validate before promoting the orphan so a damaged temp file surfaces as
+    // a load error and neither file is deleted.
+    final text = await orphan.readAsString();
     final decoded = jsonDecode(text);
-    return CarData.fromJson(decoded);
+    final data = CarData.fromJson(decoded);
+    await orphan.rename(f.path);
+    return data;
+  }
+
+  Future<File?> _findOrphanTemp() async {
+    if (!await baseDir.exists()) {
+      return null;
+    }
+    final candidates = <File>[];
+    await for (final entity in baseDir.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = _baseName(entity.path);
+      if (name == 'data.json.tmp' || name.startsWith('data.json.tmp.')) {
+        candidates.add(entity);
+      }
+    }
+    if (candidates.isEmpty) {
+      return null;
+    }
+    var newest = candidates.first;
+    var newestTime = await newest.lastModified();
+    for (final candidate in candidates.skip(1)) {
+      final time = await candidate.lastModified();
+      if (time.isAfter(newestTime)) {
+        newest = candidate;
+        newestTime = time;
+      }
+    }
+    return newest;
+  }
+
+  String _baseName(String path) {
+    final slash = path.lastIndexOf('/');
+    final backslash = path.lastIndexOf('\\');
+    final index = slash > backslash ? slash : backslash;
+    return index < 0 ? path : path.substring(index + 1);
   }
 
   Future<void> save(CarData data) async {

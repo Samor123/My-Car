@@ -74,6 +74,59 @@ void main() {
     });
   });
 
+  group('orphan temp recovery on startup', () {
+    File tmpFile() => File('${dir.path}/data.json.tmp');
+
+    test('valid orphan data.json.tmp is recovered and loaded', () async {
+      final data = validData();
+      await tmpFile().writeAsString(jsonEncode(data.toJson()));
+
+      final loaded = await store.load();
+
+      expect(loaded.toJson(), data.toJson());
+      expect(await dataFile().exists(), isTrue);
+      expect(jsonDecode(await dataFile().readAsString()), data.toJson());
+      expect(await tmpFile().exists(), isFalse);
+      expect((await store.load()).toJson(), data.toJson());
+    });
+
+    test('valid unique orphan temp file is recovered and loaded', () async {
+      final data = validData();
+      final orphan = File('${dir.path}/data.json.tmp.1234.5678.0');
+      await orphan.writeAsString(jsonEncode(data.toJson()));
+
+      final loaded = await store.load();
+
+      expect(loaded.toJson(), data.toJson());
+      expect(jsonDecode(await dataFile().readAsString()), data.toJson());
+      expect(await orphan.exists(), isFalse);
+    });
+
+    test('invalid orphan temp is reported and neither file is deleted', () async {
+      const raw = '{not valid json';
+      await tmpFile().writeAsString(raw);
+
+      await expectLater(store.load(), throwsFormatException);
+
+      expect(await dataFile().exists(), isFalse);
+      expect(await tmpFile().exists(), isTrue);
+      expect(await tmpFile().readAsString(), raw);
+    });
+
+    test('existing main file wins and orphan temp is left untouched', () async {
+      final main = validData();
+      final temp = validData().copyWith(odometerMiles: 1400);
+      await dataFile().writeAsString(jsonEncode(main.toJson()));
+      await tmpFile().writeAsString(jsonEncode(temp.toJson()));
+
+      final loaded = await store.load();
+
+      expect(loaded.toJson(), main.toJson());
+      expect(await tmpFile().exists(), isTrue);
+      expect(await tmpFile().readAsString(), jsonEncode(temp.toJson()));
+    });
+  });
+
   test('saved file always round-trips', () async {
     final data = validData();
     await store.save(data);

@@ -224,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         oil: _data.oil,
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     try {
       await _enqueueSave((current) => current.copyWith(
             oil: OilData(
@@ -248,7 +248,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         insurance: _data.insurance,
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     try {
       await _enqueueSave((current) => current.copyWith(
             insurance: InsuranceData(
