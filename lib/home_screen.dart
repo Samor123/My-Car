@@ -35,8 +35,9 @@ String _saveFailureMessage(Object error) {
 
 class HomeScreen extends StatefulWidget {
   final DataStore? store;
+  final Future<String?> Function()? importBackup;
 
-  const HomeScreen({super.key, this.store});
+  const HomeScreen({super.key, this.store, this.importBackup});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -309,37 +310,69 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _restoreBackup() async {
-    String? content;
-    try {
-      content = await importDataFile();
-    } catch (e) {
-      _snack(backupFailureMessage(e, exporting: false), error: true);
-      return;
-    }
-    if (content == null) {
-      _snack('Restore cancelled');
-      return;
-    }
-    try {
-      CarData backup;
+    while (true) {
+      String? content;
       try {
-        final decoded = _jsonDecode(content);
-        backup = CarData.fromJson(decoded);
+        content = await (widget.importBackup ?? importDataFile)();
       } catch (e) {
-        if (mounted) _snack('Invalid backup file', error: true);
+        if (!mounted) return;
+        _snack(backupFailureMessage(e, exporting: false), error: true);
         return;
       }
       if (!mounted) return;
+      if (content == null) {
+        _snack('Restore cancelled');
+        return;
+      }
+      CarData? backup;
+      String? invalidReason;
+      Object? decoded;
+      try {
+        decoded = _jsonDecode(content);
+      } catch (_) {
+        invalidReason = 'The backup file is not valid JSON.';
+      }
+      if (invalidReason == null) {
+        try {
+          backup = CarData.fromJson(decoded);
+        } on FormatException catch (e) {
+          final msg = e.message.toString().trim();
+          invalidReason = msg.isEmpty ? 'The backup file is not valid.' : msg;
+        } catch (_) {
+          invalidReason = 'The backup file is not valid.';
+        }
+      }
+      if (backup == null) {
+        final tryAgain = await showDialog<bool>(
+          context: context,
+          barrierColor: Colors.black.withValues(alpha: 0.45),
+          builder: (_) => _InvalidBackupDialog(
+            reason: invalidReason ?? 'The backup file is not valid.',
+          ),
+        );
+        if (!mounted) return;
+        if (tryAgain == true) continue;
+        return;
+      }
       final confirm = await showDialog<bool>(
         context: context,
         barrierColor: Colors.black.withValues(alpha: 0.45),
-        builder: (_) => _RestorePreviewDialog(backup: backup, current: _data),
+        builder: (_) => _RestorePreviewDialog(backup: backup!, current: _data),
       );
+      if (!mounted) return;
       if (confirm != true) return;
-      await _enqueueSave((_) => backup, allowWhileLoadError: true);
-      if (mounted) _snack('Restored');
-    } catch (_) {
-      _snack('Could not restore the backup. Nothing was changed. Please try again.', error: true);
+      try {
+        await _enqueueSave((_) => backup!, allowWhileLoadError: true);
+        if (mounted) _snack('Restored');
+      } catch (_) {
+        if (mounted) {
+          _snack(
+            'Could not restore the backup. Nothing was changed. Please try again.',
+            error: true,
+          );
+        }
+      }
+      return;
     }
   }
 
@@ -2244,10 +2277,17 @@ class _YourDataDialog extends StatelessWidget {
   }
 }
 
+String _formatExportDate(String? iso) {
+  if (iso == null) return '—';
+  final d = DateTime.tryParse(iso);
+  if (d == null) return '—';
+  return fmtDate(DateTime(d.year, d.month, d.day));
+}
+
 class _CompareRow extends StatelessWidget {
   final String label;
-  final int backup;
-  final int current;
+  final String backup;
+  final String current;
 
   const _CompareRow({
     required this.label,
@@ -2273,13 +2313,74 @@ class _CompareRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '${formatThousands(backup)} → ${formatThousands(current)}',
+            '$backup → $current',
             style: const TextStyle(
               color: _dialogText,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InvalidBackupDialog extends StatelessWidget {
+  final String reason;
+
+  const _InvalidBackupDialog({required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.error_outline_rounded,
+      title: 'Invalid backup file',
+      subtitle: 'Nothing was changed',
+      actions: Row(
+        children: [
+          Expanded(
+            child: _premiumOutlinedButton(
+              label: 'Close',
+              onPressed: () => Navigator.pop(context, false),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _premiumPrimaryButton(
+              label: 'Try another file',
+              icon: Icons.file_open_rounded,
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'This file cannot be restored',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xfffef3f2),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xfffecdca)),
+            ),
+            child: Text(
+              reason,
+              style: const TextStyle(
+                color: Color(0xffd92d20),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );
@@ -2332,7 +2433,7 @@ class _RestorePreviewDialog extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Export date: ${backup.exportedAt ?? '—'}',
+                    'Export date: ${_formatExportDate(backup.exportedAt)}',
                     style: const TextStyle(
                       color: _dialogText,
                       fontSize: 14,
@@ -2360,35 +2461,49 @@ class _RestorePreviewDialog extends StatelessWidget {
               children: [
                 _CompareRow(
                   label: 'Odometer',
-                  backup: backup.odometerMiles,
-                  current: current.odometerMiles,
+                  backup: formatThousands(backup.odometerMiles),
+                  current: formatThousands(current.odometerMiles),
                 ),
                 if (backup.oil != null || current.oil != null)
                   _CompareRow(
                     label: 'Oil miles left',
                     backup: backup.oil == null
-                        ? 0
-                        : oilRemainingMiles(backup.odometerMiles, backup.oil!.mileageAtChange),
+                        ? 'Not set'
+                        : formatThousands(
+                            oilRemainingMiles(
+                              backup.odometerMiles,
+                              backup.oil!.mileageAtChange,
+                            ),
+                          ),
                     current: current.oil == null
-                        ? 0
-                        : oilRemainingMiles(current.odometerMiles, current.oil!.mileageAtChange),
+                        ? 'Not set'
+                        : formatThousands(
+                            oilRemainingMiles(
+                              current.odometerMiles,
+                              current.oil!.mileageAtChange,
+                            ),
+                          ),
                   ),
                 if (backup.insurance != null || current.insurance != null)
                   _CompareRow(
                     label: 'Insurance miles left',
                     backup: backup.insurance == null
-                        ? 0
-                        : insuranceRemainingMiles(
-                            backup.odometerMiles,
-                            backup.insurance!.periodStartMileage,
-                            backup.insurance!.allowanceMiles,
+                        ? 'Not set'
+                        : formatThousands(
+                            insuranceRemainingMiles(
+                              backup.odometerMiles,
+                              backup.insurance!.periodStartMileage,
+                              backup.insurance!.allowanceMiles,
+                            ),
                           ),
                     current: current.insurance == null
-                        ? 0
-                        : insuranceRemainingMiles(
-                            current.odometerMiles,
-                            current.insurance!.periodStartMileage,
-                            current.insurance!.allowanceMiles,
+                        ? 'Not set'
+                        : formatThousands(
+                            insuranceRemainingMiles(
+                              current.odometerMiles,
+                              current.insurance!.periodStartMileage,
+                              current.insurance!.allowanceMiles,
+                            ),
                           ),
                   ),
               ],
