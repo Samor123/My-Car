@@ -639,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Text('Not set', style: TextStyle(color: deep, fontSize: 13))
             else ...[
               Text('Last change ${fmtDate(oil.lastChangeDate)}', style: TextStyle(color: deep, fontSize: 13)),
-              Text('Due at ${formatThousands(oil.mileageAtChange + oilLimitMiles)} miles', style: TextStyle(color: deep, fontSize: 13)),
+              Text('Due at ${formatThousands(oilDueMiles(oil.mileageAtChange))} miles', style: TextStyle(color: deep, fontSize: 13)),
             ],
           ],
         ],
@@ -797,7 +797,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
               const SizedBox(height: 6),
-              Text('Limit at ${formatThousands(ins.periodStartMileage + ins.allowanceMiles)} miles', style: TextStyle(color: deep, fontSize: 13)),
+              Text('Limit at ${formatThousands(insuranceLimitMiles(ins.periodStartMileage, ins.allowanceMiles))} miles', style: TextStyle(color: deep, fontSize: 13)),
             ],
           ],
         ],

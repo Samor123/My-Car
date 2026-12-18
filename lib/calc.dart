@@ -49,6 +49,8 @@ int oilUsedMiles(int odometer, int mileageAtChange) =>
 int oilRemainingMiles(int odometer, int mileageAtChange) =>
     oilLimitMiles - oilUsedMiles(odometer, mileageAtChange);
 
+int oilDueMiles(int mileageAtChange) => mileageAtChange + oilLimitMiles;
+
 double oilFraction(int odometer, int mileageAtChange) =>
     clampDouble(oilUsedMiles(odometer, mileageAtChange) / oilLimitMiles, 0.0, 1.0);
 
@@ -74,6 +76,9 @@ int insuranceUsedMiles(int odometer, int periodStartMileage) =>
 
 int insuranceRemainingMiles(int odometer, int periodStartMileage, int allowance) =>
     allowance - insuranceUsedMiles(odometer, periodStartMileage);
+
+int insuranceLimitMiles(int periodStartMileage, int allowanceMiles) =>
+    periodStartMileage + allowanceMiles;
 
 double insuranceMilesFraction(int odometer, int periodStartMileage, int allowance) {
   if (allowance <= 0) return 0.0;

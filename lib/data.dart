@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+/// Upper bound for any whole non-negative mileage value entered or stored.
+/// Keeping every input at or below this bound keeps derived sums safely in
+/// range: oil due <= 10,004,999 and insurance limit <= 19,999,998.
+const int maxMiles = 9999999;
+
 /// A date-only value. All dates in the app are dates only.
 
 class OilData {
@@ -211,10 +216,20 @@ class CarData {
     }
     final value = int.tryParse(cleaned);
     if (value == null) {
+      final big = BigInt.tryParse(cleaned);
+      if (big != null) {
+        if (big < BigInt.zero) {
+          throw const FormatException('Miles cannot be negative');
+        }
+        throw const FormatException('Miles cannot exceed 9,999,999');
+      }
       throw const FormatException('Miles must be a whole number');
     }
     if (value < 0) {
       throw const FormatException('Miles cannot be negative');
+    }
+    if (value > maxMiles) {
+      throw const FormatException('Miles cannot exceed 9,999,999');
     }
     return value;
   }
@@ -346,24 +361,35 @@ DateTime _parseIsoDate(Object? v, String field) {
 }
 
 int _parseNonNegInt(Object? v, String field) {
-  if (v is bool || v is! num) {
-    // allow string? JSON numbers preferred
-    if (v is String) {
-      final n = int.tryParse(v);
-      if (n == null) throw FormatException('$field must be a whole number');
+  if (v is String) {
+    final n = int.tryParse(v);
+    if (n != null) {
       if (n < 0) throw FormatException('$field cannot be negative');
+      if (n > maxMiles) {
+        throw FormatException('$field cannot exceed 9,999,999');
+      }
       return n;
+    }
+    final big = BigInt.tryParse(v);
+    if (big != null) {
+      if (big < BigInt.zero) throw FormatException('$field cannot be negative');
+      throw FormatException('$field cannot exceed 9,999,999');
     }
     throw FormatException('$field must be a whole number');
   }
+  if (v is bool || v is! num) {
+    throw FormatException('$field must be a whole number');
+  }
   if (v is double) {
-    if (v != v.truncateToDouble()) {
+    if (!v.isFinite || v != v.truncateToDouble()) {
       throw FormatException('$field must be a whole number');
     }
   }
-  final n = v.toInt();
-  if (n < 0) throw FormatException('$field cannot be negative');
-  return n;
+  if (v < 0) throw FormatException('$field cannot be negative');
+  if (v > maxMiles) {
+    throw FormatException('$field cannot exceed 9,999,999');
+  }
+  return v.toInt();
 }
 
 int _parsePositiveInt(Object? v, String field) {
