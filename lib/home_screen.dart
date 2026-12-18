@@ -1045,7 +1045,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   Text('Expired', style: TextStyle(color: deep, fontSize: 16, fontWeight: FontWeight.w600))
                                 else ...[
                                   Text('$days', style: TextStyle(color: deep, fontSize: 22, fontWeight: FontWeight.w600)),
-                                  const Text('days left', style: TextStyle(color: Color(0xff0f766e), fontSize: 11)),
+                                  Text(days == 1 ? 'day left' : 'days left', style: const TextStyle(color: Color(0xff0f766e), fontSize: 11)),
                                 ],
                               ],
                             )
@@ -1075,6 +1075,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 const Color _dialogText = Color(0xff0f1b2d);
 const Color _dialogDim = Color(0xff5b6b82);
+const Color _dateHintColor = Color(0xff8a97a8);
+const String _dateFieldHint = 'dd / mm / yyyy';
 const Color _oilDeep = Color(0xffc2410c);
 const Color _oilFill = Color(0xfffde8d8);
 const Color _oilEdge = Color(0xfff2b99a);
@@ -1089,7 +1091,6 @@ InputDecoration _dialogDecoration({
   required Color deep,
   required Color edge,
   String? hint,
-  Color hintColor = const Color(0xff8a97a8),
   Widget? suffixIcon,
   bool highlighted = false,
 }) {
@@ -1099,7 +1100,7 @@ InputDecoration _dialogDecoration({
       );
   return InputDecoration(
     hintText: hint,
-    hintStyle: TextStyle(color: hintColor, fontSize: 16),
+    hintStyle: const TextStyle(color: _dateHintColor, fontSize: 16),
     filled: true,
     fillColor: Colors.white,
     isDense: true,
@@ -1458,6 +1459,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
               decoration: _dialogDecoration(
                 deep: _oilDeep,
                 edge: _oilEdge,
+                hint: _dateFieldHint,
                 highlighted: true,
                 suffixIcon: const Padding(
                   padding: EdgeInsets.only(right: 12),
@@ -1646,11 +1648,10 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
     }
   }
 
-  InputDecoration _dateDecoration(String hint) => _dialogDecoration(
+  InputDecoration _dateDecoration() => _dialogDecoration(
         deep: _insDeep,
         edge: _insEdge,
-        hint: hint,
-        hintColor: _dialogText,
+        hint: _dateFieldHint,
         suffixIcon: const Padding(
           padding: EdgeInsets.only(right: 12),
           child: Icon(Icons.calendar_today_outlined, color: _dialogText, size: 20),
@@ -1725,7 +1726,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
             readOnly: true,
             onTap: _pickStartDate,
             style: const TextStyle(color: _dialogText, fontSize: 16),
-            decoration: _dateDecoration('dd / mm / yyyy'),
+            decoration: _dateDecoration(),
           ),
           const SizedBox(height: 14),
           _dialogLabel('Period end date'),
@@ -1735,7 +1736,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
             readOnly: true,
             onTap: _pickEndDate,
             style: const TextStyle(color: _dialogText, fontSize: 16),
-            decoration: _dateDecoration('dd / mm / yyyy'),
+            decoration: _dateDecoration(),
           ),
           const SizedBox(height: 8),
         ],
@@ -1755,7 +1756,6 @@ const Color _premiumBg = Color(0xfff4f6fa);
 
 InputDecoration _premiumDecoration({
   String? hint,
-  Color hintColor = const Color(0xff8a97a8),
   Widget? suffixIcon,
   bool highlighted = false,
 }) {
@@ -1765,7 +1765,7 @@ InputDecoration _premiumDecoration({
       );
   return InputDecoration(
     hintText: hint,
-    hintStyle: TextStyle(color: hintColor, fontSize: 16),
+    hintStyle: const TextStyle(color: _dateHintColor, fontSize: 16),
     filled: true,
     fillColor: highlighted ? Colors.white : const Color(0xfff8faff),
     isDense: true,
@@ -2072,7 +2072,7 @@ class _PremiumDateField extends StatelessWidget {
       onTap: onTap,
       style: const TextStyle(color: _dialogText, fontSize: 16),
       decoration: _premiumDecoration(
-        hint: 'dd / mm / yyyy',
+        hint: _dateFieldHint,
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
