@@ -18,9 +18,9 @@ Widget _odometerPanel(CarData data, DateTime today) {
     builder: (context, constraints) {
       final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
       final textScaler = MediaQuery.textScalerOf(context);
-      // Instrument housing is 20% smaller than the reference-derived baseline.
+      // Instrument housing is 24% smaller than the reference-derived baseline.
       final baseGauge = (width * 0.28).clamp(66.0, 220.0);
-      final gaugeSize = baseGauge * 0.8;
+      final gaugeSize = baseGauge * 0.76;
       // Numerals scale down 10% of the baseline; the registration plate keeps
       // its original box and character size.
       final baseNumberFont = (width * 0.088).clamp(24.0, 46.0);
@@ -31,18 +31,29 @@ Widget _odometerPanel(CarData data, DateTime today) {
       final plateHeight = baseNumberFont.clamp(24.0, 44.0);
       final hPad = (width * 0.045).clamp(12.0, 20.0);
       final vPad = (width * 0.04).clamp(10.0, 20.0);
-      final gaugeGap = (width * 0.032).clamp(10.0, 18.0);
-      final infoGap = (width * 0.036).clamp(11.0, 20.0);
+      // Minimal left inset and tight gaps keep the gauge, divider and text
+      // column as far left as possible.
+      final leftInset = (width * 0.012).clamp(4.0, 7.0);
+      final gaugeGap = leftInset;
+      final infoGap = leftInset;
       const dividerWidth = 7.0;
+      // Preserve the registration plate's original dimensions regardless of
+      // the optical shifts applied to its neighbours.
+      final referenceGaugeGap = (width * 0.032).clamp(10.0, 18.0);
+      final referenceInfoGap = (width * 0.036).clamp(11.0, 20.0);
       final plateReferenceWidth = math.max(
         0.0,
-        width - hPad * 2 - baseGauge - gaugeGap - dividerWidth - infoGap,
+        width -
+            hPad * 2 -
+            baseGauge -
+            referenceGaugeGap -
+            dividerWidth -
+            referenceInfoGap,
       );
       final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
-      // Fine optical adjustments: plate up/left, text column right.
+      // Fine optical adjustments: plate up/left.
       final plateLift = (width * 0.012).clamp(3.0, 6.0);
       final plateLeftShift = (width * 0.014).clamp(3.5, 7.0);
-      final textShift = (width * 0.015).clamp(4.0, 8.0);
       final stripHeight = math.max(
         (width * 0.105).clamp(34.0, 50.0),
         textScaler.scale(updateFont) * 2.0 + 8,
@@ -78,7 +89,7 @@ Widget _odometerPanel(CarData data, DateTime today) {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: EdgeInsets.fromLTRB(hPad, vPad, hPad, vPad * 0.8),
+                    padding: EdgeInsets.fromLTRB(leftInset, vPad, hPad, vPad * 0.8),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -101,7 +112,6 @@ Widget _odometerPanel(CarData data, DateTime today) {
                               plateHeight: plateHeight,
                               plateLift: plateLift,
                               plateLeftShift: plateLeftShift,
-                              textShift: textShift,
                             ),
                           ),
                         ),
@@ -133,7 +143,6 @@ Widget _odometerInfo({
   required double plateHeight,
   required double plateLift,
   required double plateLeftShift,
-  required double textShift,
 }) {
   final plate = data.plateNumber;
   return Column(
@@ -144,23 +153,20 @@ Widget _odometerInfo({
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: textShift),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Odometer',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: headingFont,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.2,
-                    height: 1.15,
-                    shadows: _odometerSoftShadow,
-                  ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Odometer',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: headingFont,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.2,
+                  height: 1.15,
+                  shadows: _odometerSoftShadow,
                 ),
               ),
             ),
@@ -184,44 +190,41 @@ Widget _odometerInfo({
         ],
       ),
       SizedBox(height: (numberFont * 0.1).clamp(2.0, 6.0)),
-      Padding(
-        padding: EdgeInsets.only(left: textShift),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                formatThousands(data.odometerMiles),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: numberFont,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
-                  letterSpacing: -0.4,
-                  shadows: _odometerNumberShadow,
-                ),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              formatThousands(data.odometerMiles),
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: numberFont,
+                fontWeight: FontWeight.w800,
+                height: 1.05,
+                letterSpacing: -0.4,
+                shadows: _odometerNumberShadow,
               ),
-              SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
-              Text(
-                'miles',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: _odometerSecondary,
-                  fontSize: milesFont,
-                  fontWeight: FontWeight.w500,
-                  height: 1.1,
-                  shadows: _odometerSoftShadow,
-                ),
+            ),
+            SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
+            Text(
+              'miles',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: _odometerSecondary,
+                fontSize: milesFont,
+                fontWeight: FontWeight.w500,
+                height: 1.1,
+                shadows: _odometerSoftShadow,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ],
