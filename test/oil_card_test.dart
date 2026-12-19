@@ -185,6 +185,13 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(_inOil(find.text('Oil change')), findsOneWidget);
       expect(_inOil(find.text('1,580 miles left')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(_inOil(find.text('1,580 miles left')))
+            .style!
+            .fontSize,
+        closeTo(23.2, 0.001),
+      );
       expect(_inOil(find.text('3,420 of 5,000 miles')), findsOneWidget);
       expect(_inOil(find.text('On track')), findsNothing);
       expect(_inOil(find.text('Used up')), findsNothing);
@@ -345,6 +352,8 @@ void main() {
 
       final iconSize = tester.getSize(iconFinder);
       expect(iconSize.width, greaterThan(60));
+      // 15% smaller than the previous 81.26dp droplet at 430dp width.
+      expect(iconSize.width, closeTo(69.07, 0.05));
       expect(iconSize.width / iconSize.height, closeTo(250 / 339, 0.01));
 
       for (final type in <Type>[Opacity, ColorFiltered, ShaderMask]) {
@@ -559,7 +568,7 @@ void main() {
   );
 
   testWidgets(
-    'folded card keeps baseline height, full width and neighbour gaps at 430dp',
+    'folded card keeps full width, compact height and neighbour gaps at 430dp',
     (tester) async {
       await _pumpHome(
         tester,
@@ -567,11 +576,11 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final oil = _oilRect(tester);
-      // Baseline recorded before editing: 398 x 152.6 at 430dp width, text scale 1.0.
+      // Compact 23.2sp figure (20% below 29sp): 398 x 144.6 at 430dp/scale 1.0.
       expect(oil.width, closeTo(398.0, 0.01));
       expect(oil.left, closeTo(16.0, 0.01));
       expect(oil.right, closeTo(414.0, 0.01));
-      expect(oil.height, closeTo(152.6, 0.5));
+      expect(oil.height, closeTo(144.6, 0.5));
 
       final odometerBackdrop = find.byWidgetPredicate(
         (widget) =>

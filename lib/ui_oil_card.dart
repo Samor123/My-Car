@@ -95,7 +95,7 @@ extension _OilCardExt on _HomeScreenState {
                   );
                   final contentWidth = math.max(0.0, stackWidth - rightPad);
                   final iconWidth = math.min(
-                    (innerWidth * 0.205).clamp(40.0, 320.0),
+                    (innerWidth * 0.205).clamp(40.0, 320.0) * 0.85,
                     math.max(0.0, iconSlotWidth - 4.0 * scale),
                   );
                   final iconHeight = iconWidth * 339.0 / 250.0;
@@ -118,7 +118,7 @@ extension _OilCardExt on _HomeScreenState {
 
                   final figureStyle = TextStyle(
                     color: _oilCardInk,
-                    fontSize: 29.0 * scale,
+                    fontSize: 29.0 * 0.8 * scale,
                     fontWeight: FontWeight.w700,
                   );
                   final figurePainter = TextPainter(
