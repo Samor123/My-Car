@@ -47,6 +47,7 @@ CarData longValueData() => CarData.fromJson(<String, dynamic>{
 Map<String, dynamic> currentBackupSource() => <String, dynamic>{
       'schemaVersion': 1,
       'exportedAt': null,
+      'plateNumber': 'TST-PLT-0123456789ABCDEF',
       'odometerMiles': 1234567,
       'odometerUpdated': '2026-01-15',
       'oil': <String, dynamic>{
@@ -68,6 +69,7 @@ Map<String, dynamic> currentBackupSource() => <String, dynamic>{
 Map<String, dynamic> longBackupPayload() => <String, dynamic>{
       'schemaVersion': 1,
       'exportedAt': '2026-03-09',
+      'plateNumber': 'SYN-PLT-1234567890123456',
       'odometerMiles': 9999999,
       'odometerUpdated': '2026-03-09',
       'oil': <String, dynamic>{
@@ -188,6 +190,11 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Export date: 09/03/2026'), findsOneWidget);
       expect(find.text('9,999,999 → 1,234,567'), findsOneWidget);
+      expect(find.text('Number plate'), findsOneWidget);
+      expect(
+        find.text('SYN-PLT-1234567890123456 → TST-PLT-0123456789ABCDEF'),
+        findsOneWidget,
+      );
       expect(find.text('-9,994,999 → -29,567'), findsOneWidget);
       expect(find.text('0 → 8,765,432'), findsOneWidget);
       expect(store.saveCalls, 0);

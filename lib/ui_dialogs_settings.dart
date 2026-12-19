@@ -1,6 +1,7 @@
 part of 'home_screen.dart';
 
 enum _SettingsAction {
+  numberPlate,
   updateReading,
   oilChange,
   insuranceAllowance,
@@ -182,10 +183,19 @@ class _SettingsDialog extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Manage readings, oil, insurance, renewal dates and your saved data.',
+            'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
             style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
           ),
           const SizedBox(height: 16),
+          _SettingsTile(
+            icon: Icons.directions_car_outlined,
+            iconColor: _premiumNavy,
+            iconBg: const Color(0xffe3e8f2),
+            title: 'Number plate',
+            subtitle: 'Add or change the car plate number',
+            onTap: () => Navigator.pop(context, _SettingsAction.numberPlate),
+          ),
+          const SizedBox(height: 12),
           _SettingsTile(
             icon: Icons.speed_rounded,
             iconColor: _premiumBlue,
@@ -231,6 +241,117 @@ class _SettingsDialog extends StatelessWidget {
             onTap: () => Navigator.pop(context, _SettingsAction.yourData),
           ),
           const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
+class _NumberPlateResult {
+  final String? plateNumber;
+
+  const _NumberPlateResult(this.plateNumber);
+}
+
+class _NumberPlateDialog extends StatefulWidget {
+  final String? plateNumber;
+
+  const _NumberPlateDialog({this.plateNumber});
+
+  @override
+  State<_NumberPlateDialog> createState() => _NumberPlateDialogState();
+}
+
+class _NumberPlateDialogState extends State<_NumberPlateDialog> {
+  late final TextEditingController _ctrl;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.plateNumber ?? '');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  void _submit() {
+    try {
+      final normalized = CarData.normalizePlateNumber(_ctrl.text);
+      Navigator.pop(context, _NumberPlateResult(normalized));
+    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PremiumDialogFrame(
+      icon: Icons.directions_car_outlined,
+      title: 'Number plate',
+      subtitle: 'Car registration',
+      error: _error,
+      actions: Row(
+        children: [
+          Expanded(
+            child: _premiumPrimaryButton(
+              label: 'Save',
+              icon: Icons.check_rounded,
+              onPressed: _submit,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _premiumOutlinedButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Number plate',
+            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            "Enter the car's number plate. Leave empty to clear it.",
+            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
+          ),
+          const SizedBox(height: 18),
+          _premiumFieldLabel('Number plate'),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _premiumBlue, width: 1.2),
+            ),
+            child: TextField(
+              controller: _ctrl,
+              maxLines: 1,
+              onChanged: _clearError,
+              style: const TextStyle(color: _dialogText, fontSize: 17),
+              decoration: _premiumDecoration(
+                highlighted: true,
+                suffixIcon: const Padding(
+                  padding: EdgeInsets.only(right: 14),
+                  child: Icon(Icons.directions_car_outlined, color: _premiumBlue, size: 20),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );

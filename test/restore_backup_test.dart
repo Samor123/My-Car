@@ -24,10 +24,15 @@ class _FakeStore extends DataStore {
   }
 }
 
-CarData currentData({bool oil = true, bool insurance = true}) =>
+CarData currentData({
+  bool oil = true,
+  bool insurance = true,
+  String? plateNumber,
+}) =>
     CarData.fromJson(<String, dynamic>{
       'schemaVersion': 1,
       'exportedAt': null,
+      'plateNumber': plateNumber,
       'odometerMiles': 4321,
       'odometerUpdated': '2026-03-01',
       'oil': oil
@@ -59,10 +64,13 @@ Map<String, dynamic> backupJson({
   int oilMileage = 4200,
   int insuranceAllowance = 9000,
   int insuranceStartMileage = 4100,
+  bool includePlate = false,
+  String? plateNumber,
 }) =>
     <String, dynamic>{
       'schemaVersion': schemaVersion,
       'exportedAt': exportedAt,
+      if (includePlate) 'plateNumber': plateNumber,
       'odometerMiles': odometer,
       'odometerUpdated': '2026-03-09',
       'oil': oil
@@ -245,6 +253,65 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(store.data.toJson(), before);
+  });
+
+  testWidgets('restore preview shows plate changes and restores normalized value',
+      (tester) async {
+    final store = _FakeStore(currentData(plateNumber: 'Old 34'));
+    final before = store.data.toJson();
+    await pumpHome(
+      tester,
+      store,
+      () async => jsonEncode(
+        backupJson(includePlate: true, plateNumber: '  Ab 12-Cd  '),
+      ),
+    );
+
+    await openRestore(tester);
+
+    expect(find.text('Number plate'), findsOneWidget);
+    expect(find.text('Ab 12-Cd → Old 34'), findsOneWidget);
+    expect(store.saveCalls, 0);
+
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+
+    expect(store.saveCalls, 1);
+    expect(store.data.plateNumber, 'Ab 12-Cd');
+    expect(store.data.odometerMiles, 5000);
+    expect(find.text('Restored'), findsOneWidget);
+    expect(store.data.toJson(), isNot(before));
+  });
+
+  testWidgets('old backup without plate shows clearing and restores unset plate',
+      (tester) async {
+    final store = _FakeStore(currentData(plateNumber: 'Old 34'));
+    await pumpHome(tester, store, () async => jsonEncode(backupJson()));
+
+    await openRestore(tester);
+
+    expect(find.text('Number plate'), findsOneWidget);
+    expect(find.text('Not set → Old 34'), findsOneWidget);
+    expect(store.saveCalls, 0);
+
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+
+    expect(store.saveCalls, 1);
+    expect(store.data.plateNumber, isNull);
+    expect(store.data.toJson()['plateNumber'], isNull);
+    expect(find.text('Restored'), findsOneWidget);
+  });
+
+  testWidgets('restore preview hides plate row when both sides are unset',
+      (tester) async {
+    final store = _FakeStore(currentData());
+    await pumpHome(tester, store, () async => jsonEncode(backupJson()));
+
+    await openRestore(tester);
+
+    expect(find.text('Number plate'), findsNothing);
+    expect(find.text('Not set → Not set'), findsNothing);
   });
 
   testWidgets('picker cancellation stays Restore cancelled', (tester) async {

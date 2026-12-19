@@ -84,7 +84,7 @@ String _fieldDate(DateTime d) =>
 
 void main() {
   testWidgets(
-    'Settings lists Oil change and Insurance allowance under Update reading in exact order',
+    'Settings lists Number plate first and the remaining five actions in exact order',
     (tester) async {
       _setView(tester);
       await _pumpHome(tester, _MemoryStore(_savedData()));
@@ -96,10 +96,11 @@ void main() {
 
       expect(
         inDialog(find.text(
-          'Manage readings, oil, insurance, renewal dates and your saved data.',
+          'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
         )),
         findsOneWidget,
       );
+      expect(inDialog(find.byIcon(Icons.directions_car_outlined)), findsOneWidget);
       expect(inDialog(find.byIcon(Icons.water_drop_outlined)), findsOneWidget);
       expect(
         inDialog(find.byIcon(Icons.verified_user_outlined)),
@@ -107,6 +108,7 @@ void main() {
       );
 
       const titles = <String>[
+        'Number plate',
         'Update reading',
         'Oil change',
         'Insurance allowance',
@@ -114,6 +116,7 @@ void main() {
         'Your data',
       ];
       const subtitles = <String>[
+        'Add or change the car plate number',
         'Change the current odometer',
         'Change the oil-change date and mileage',
         'Change the insurance allowance and period',

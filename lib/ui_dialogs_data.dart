@@ -296,6 +296,12 @@ class _RestorePreviewDialog extends StatelessWidget {
                   backup: formatThousands(backup.odometerMiles),
                   current: formatThousands(current.odometerMiles),
                 ),
+                if (backup.plateNumber != null || current.plateNumber != null)
+                  _CompareRow(
+                    label: 'Number plate',
+                    backup: backup.plateNumber ?? 'Not set',
+                    current: current.plateNumber ?? 'Not set',
+                  ),
                 if (backup.oil != null || current.oil != null)
                   _CompareRow(
                     label: 'Oil miles left',

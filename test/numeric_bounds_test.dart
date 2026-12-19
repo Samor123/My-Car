@@ -27,6 +27,7 @@ class _MemoryStore extends DataStore {
 Map<String, dynamic> boundaryJson() => <String, dynamic>{
       'schemaVersion': 1,
       'exportedAt': '2026-02-01',
+      'plateNumber': null,
       'odometerMiles': maxMiles,
       'odometerUpdated': '2026-02-01',
       'oil': <String, dynamic>{

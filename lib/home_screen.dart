@@ -164,7 +164,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (_) => const _SettingsDialog(),
     );
     if (action == null || !mounted) return;
-    if (action == _SettingsAction.updateReading) {
+    if (action == _SettingsAction.numberPlate) {
+      await _showNumberPlate();
+    } else if (action == _SettingsAction.updateReading) {
       await _showUpdateReading();
     } else if (action == _SettingsAction.oilChange) {
       await _showOilForm();
@@ -174,6 +176,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _showRenewalForm();
     } else if (action == _SettingsAction.yourData) {
       await _showYourData();
+    }
+  }
+
+  Future<void> _showNumberPlate() async {
+    if (_loadError != null) return;
+    final result = await showDialog<_NumberPlateResult>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _NumberPlateDialog(plateNumber: _data.plateNumber),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await _enqueueSave((current) {
+        if (result.plateNumber == null) {
+          return current.copyWith(clearPlateNumber: true);
+        }
+        return current.copyWith(plateNumber: result.plateNumber);
+      });
+    } catch (e) {
+      _snack(_saveFailureMessage(e), error: true);
     }
   }
 

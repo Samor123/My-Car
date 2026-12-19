@@ -6,6 +6,9 @@ import 'dart:io';
 /// range: oil due <= 10,004,999 and insurance limit <= 19,999,998.
 const int maxMiles = 9999999;
 
+/// Maximum length of a stored number plate, measured in Unicode code points.
+const int maxPlateLength = 24;
+
 /// A date-only value. All dates in the app are dates only.
 
 class OilData {
@@ -79,6 +82,7 @@ class CarData {
 
   final int schemaVersion;
   final String? exportedAt;
+  final String? plateNumber;
   final int odometerMiles;
   final DateTime? odometerUpdated;
   final OilData? oil;
@@ -89,6 +93,7 @@ class CarData {
   const CarData({
     required this.schemaVersion,
     required this.exportedAt,
+    this.plateNumber,
     required this.odometerMiles,
     required this.odometerUpdated,
     required this.oil,
@@ -112,6 +117,8 @@ class CarData {
     int? schemaVersion,
     String? exportedAt,
     bool clearExportedAt = false,
+    String? plateNumber,
+    bool clearPlateNumber = false,
     int? odometerMiles,
     DateTime? odometerUpdated,
     bool clearOdometerUpdated = false,
@@ -127,6 +134,7 @@ class CarData {
     return CarData(
       schemaVersion: schemaVersion ?? this.schemaVersion,
       exportedAt: clearExportedAt ? null : (exportedAt ?? this.exportedAt),
+      plateNumber: clearPlateNumber ? null : (plateNumber ?? this.plateNumber),
       odometerMiles: odometerMiles ?? this.odometerMiles,
       odometerUpdated: clearOdometerUpdated ? null : (odometerUpdated ?? this.odometerUpdated),
       oil: clearOil ? null : (oil ?? this.oil),
@@ -139,6 +147,7 @@ class CarData {
   Map<String, dynamic> toJson() => <String, dynamic>{
         'schemaVersion': schemaVersion,
         'exportedAt': exportedAt,
+        'plateNumber': plateNumber,
         'odometerMiles': odometerMiles,
         'odometerUpdated': odometerUpdated == null ? null : _iso(odometerUpdated!),
         'oil': oil?.toJson(),
@@ -167,6 +176,7 @@ class CarData {
     }
 
     final exportedAt = _parseIsoDateOrNull(m['exportedAt'], 'exportedAt');
+    final plateNumber = normalizePlateNumber(m['plateNumber']);
     final odometer = _parseNonNegInt(m['odometerMiles'], 'odometerMiles');
     final updated = _parseIsoDateOrNull(m['odometerUpdated'], 'odometerUpdated');
 
@@ -199,6 +209,7 @@ class CarData {
     return CarData(
       schemaVersion: sv,
       exportedAt: exportedAt == null ? null : _iso(exportedAt),
+      plateNumber: plateNumber,
       odometerMiles: odometer,
       odometerUpdated: updated,
       oil: oil,
@@ -206,6 +217,30 @@ class CarData {
       motRenewal: mot,
       permitRenewal: permit,
     );
+  }
+
+  /// Normalizes and validates the optional number plate.
+  ///
+  /// A missing or null value is unset. Non-string JSON values and raw control
+  /// characters are rejected before trimming; outer whitespace is trimmed and
+  /// an empty result clears the plate. Internal spacing, dashes, case and
+  /// non-ASCII letters are preserved. Length is limited in Unicode code points.
+  static String? normalizePlateNumber(Object? raw) {
+    if (raw == null) return null;
+    if (raw is! String) {
+      throw const FormatException('Number plate must be a string');
+    }
+    for (final unit in raw.codeUnits) {
+      if (unit <= 0x1f || unit == 0x7f) {
+        throw const FormatException('Number plate must be a single line');
+      }
+    }
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.runes.length > maxPlateLength) {
+      throw const FormatException('Number plate cannot exceed 24 characters');
+    }
+    return trimmed;
   }
 
   /// Validation helpers used by forms. Throw [FormatException] on failure.
@@ -335,12 +370,11 @@ class DataStore {
   }
 
   Future<void> save(CarData data) async {
-    final json = data.toJson();
-    // Validate the exact document before touching disk so a file the app
-    // cannot load is never written.
-    CarData.fromJson(json);
+    // Validate and canonicalize the exact document before touching disk so a
+    // file the app cannot load, or an unnormalized value, is never written.
+    final canonical = CarData.fromJson(data.toJson()).toJson();
     final previous = _pendingSave;
-    final operation = previous.then((_) => _write(jsonEncode(json)));
+    final operation = previous.then((_) => _write(jsonEncode(canonical)));
     _pendingSave = operation.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},

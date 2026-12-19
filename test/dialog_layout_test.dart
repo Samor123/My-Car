@@ -149,6 +149,14 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Choose a setting'), findsNothing);
 
+          await _openSettingsTile(tester, 'Number plate');
+          expect(find.text('Car registration'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.text('Car registration'), findsNothing);
+          expect(tester.takeException(), isNull);
+
           await _openSettings(tester);
           await _tapVisible(tester, find.text('Update reading'));
           expect(find.text('Odometer (miles)'), findsOneWidget);
