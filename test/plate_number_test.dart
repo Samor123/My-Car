@@ -368,11 +368,12 @@ void main() {
       await _pumpHome(tester, _MemoryStore(_savedData(plateNumber: 'Ab 12')));
       await _openSettings(tester);
 
+      expect(_inDialog(find.text('Choose a setting')), findsOneWidget);
       expect(
         _inDialog(find.text(
           'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
         )),
-        findsOneWidget,
+        findsNothing,
       );
 
       final title = _inDialog(find.text('Number plate'));

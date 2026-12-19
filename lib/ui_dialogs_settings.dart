@@ -181,11 +181,6 @@ class _SettingsDialog extends StatelessWidget {
             'Choose a setting',
             style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
-            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
-          ),
           const SizedBox(height: 16),
           _SettingsTile(
             icon: Icons.directions_car_outlined,

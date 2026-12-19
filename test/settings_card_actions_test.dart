@@ -94,11 +94,12 @@ void main() {
       Finder inDialog(Finder finder) =>
           find.descendant(of: dialog, matching: finder);
 
+      expect(inDialog(find.text('Choose a setting')), findsOneWidget);
       expect(
         inDialog(find.text(
           'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
         )),
-        findsOneWidget,
+        findsNothing,
       );
       expect(inDialog(find.byIcon(Icons.directions_car_outlined)), findsOneWidget);
       expect(inDialog(find.byIcon(Icons.water_drop_outlined)), findsOneWidget);
