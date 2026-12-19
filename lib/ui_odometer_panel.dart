@@ -52,9 +52,9 @@ Widget _odometerPanel(CarData data, DateTime today) {
             referenceInfoGap,
       );
       final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
-      // Fine optical adjustments: plate up/left.
+      // Fine optical adjustments: plate up/right.
       final plateLift = (width * 0.020).clamp(5.0, 9.0);
-      final plateLeftShift = (width * 0.020).clamp(5.0, 10.0);
+      final plateRightShift = (width * 0.012).clamp(3.0, 6.0);
       final stripHeight = math.max(
         (width * 0.105).clamp(34.0, 50.0),
         textScaler.scale(updateFont) * 2.0 + 8,
@@ -112,7 +112,7 @@ Widget _odometerPanel(CarData data, DateTime today) {
                               plateWidth: plateWidth,
                               plateHeight: plateHeight,
                               plateLift: plateLift,
-                              plateLeftShift: plateLeftShift,
+                              plateRightShift: plateRightShift,
                             ),
                           ),
                         ),
@@ -143,7 +143,7 @@ Widget _odometerInfo({
   required double plateWidth,
   required double plateHeight,
   required double plateLift,
-  required double plateLeftShift,
+  required double plateRightShift,
 }) {
   final plate = data.plateNumber;
   return Column(
@@ -175,18 +175,15 @@ Widget _odometerInfo({
           const SizedBox(width: 8),
           // Fixed slot keeps the card height and heading position identical
           // whether the plate is set, cleared or carries a long value.
-          Padding(
-            padding: EdgeInsets.only(right: plateLeftShift),
-            child: SizedBox(
-              width: plateWidth,
-              height: plateHeight,
-              child: plate == null
-                  ? const SizedBox.expand()
-                  : Transform.translate(
-                      offset: Offset(0, -plateLift),
-                      child: _odometerPlate(plate, plateHeight),
-                    ),
-            ),
+          SizedBox(
+            width: plateWidth,
+            height: plateHeight,
+            child: plate == null
+                ? const SizedBox.expand()
+                : Transform.translate(
+                    offset: Offset(plateRightShift, -plateLift),
+                    child: _odometerPlate(plate, plateHeight),
+                  ),
           ),
         ],
       ),
