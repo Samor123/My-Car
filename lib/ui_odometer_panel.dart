@@ -18,22 +18,27 @@ Widget _odometerPanel(CarData data, DateTime today) {
     builder: (context, constraints) {
       final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
       final textScaler = MediaQuery.textScalerOf(context);
-      final gaugeSize = (width * 0.28).clamp(66.0, 220.0);
-      final numberFont = (width * 0.088).clamp(24.0, 46.0);
+      // Instrument housing is 20% smaller than the reference-derived baseline.
+      final baseGauge = (width * 0.28).clamp(66.0, 220.0);
+      final gaugeSize = baseGauge * 0.8;
+      // Numerals scale down 10% of the baseline; the registration plate keeps
+      // its original box and character size.
+      final baseNumberFont = (width * 0.088).clamp(24.0, 46.0);
+      final numberFont = baseNumberFont * 0.9;
       final headingFont = numberFont * 0.46;
       final milesFont = numberFont * 0.52;
-      final updateFont = (width * 0.033).clamp(12.0, 15.0);
-      final plateHeight = (numberFont * 1.0).clamp(24.0, 44.0);
+      final updateFont = ((width * 0.033).clamp(12.0, 15.0)) * 0.9;
+      final plateHeight = baseNumberFont.clamp(24.0, 44.0);
       final hPad = (width * 0.045).clamp(12.0, 20.0);
       final vPad = (width * 0.04).clamp(10.0, 20.0);
       final gaugeGap = (width * 0.032).clamp(10.0, 18.0);
       final infoGap = (width * 0.036).clamp(11.0, 20.0);
       const dividerWidth = 7.0;
-      final infoWidth = math.max(
+      final plateReferenceWidth = math.max(
         0.0,
-        width - hPad * 2 - gaugeSize - gaugeGap - dividerWidth - infoGap,
+        width - hPad * 2 - baseGauge - gaugeGap - dividerWidth - infoGap,
       );
-      final plateWidth = (infoWidth * 0.48).clamp(0.0, 174.0);
+      final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
       final stripHeight = math.max(
         (width * 0.105).clamp(34.0, 50.0),
         textScaler.scale(updateFont) * 2.0 + 8,
