@@ -31,12 +31,13 @@ Widget _odometerPanel(CarData data, DateTime today) {
       final plateHeight = baseNumberFont.clamp(24.0, 44.0);
       final hPad = (width * 0.045).clamp(12.0, 20.0);
       final vPad = (width * 0.04).clamp(10.0, 20.0);
-      // Minimal left inset and tight gaps keep the gauge, divider and text
-      // column as far left as possible.
-      final leftInset = (width * 0.012).clamp(4.0, 7.0);
-      final gaugeGap = leftInset;
-      final infoGap = leftInset;
       const dividerWidth = 7.0;
+      // Tight gaps keep the gauge, divider and text column far left while the
+      // gauge stays centered between the card edge and the divider line.
+      final tightGap = (width * 0.012).clamp(4.0, 7.0);
+      final leftInset = tightGap + dividerWidth / 2;
+      final gaugeGap = tightGap;
+      final infoGap = tightGap;
       // Preserve the registration plate's original dimensions regardless of
       // the optical shifts applied to its neighbours.
       final referenceGaugeGap = (width * 0.032).clamp(10.0, 18.0);
@@ -52,8 +53,8 @@ Widget _odometerPanel(CarData data, DateTime today) {
       );
       final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
       // Fine optical adjustments: plate up/left.
-      final plateLift = (width * 0.012).clamp(3.0, 6.0);
-      final plateLeftShift = (width * 0.014).clamp(3.5, 7.0);
+      final plateLift = (width * 0.020).clamp(5.0, 9.0);
+      final plateLeftShift = (width * 0.020).clamp(5.0, 10.0);
       final stripHeight = math.max(
         (width * 0.105).clamp(34.0, 50.0),
         textScaler.scale(updateFont) * 2.0 + 8,
@@ -300,7 +301,7 @@ Widget _odometerPlate(String plate, double height) {
                             style: TextStyle(
                               color: const Color(0xff0b0c0e),
                               fontSize: font,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w900,
                               letterSpacing: 0.2,
                               height: 1.0,
                             ),
