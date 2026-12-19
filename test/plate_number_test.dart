@@ -411,7 +411,7 @@ void main() {
       await _pumpHome(tester, _MemoryStore(_savedData(plateNumber: '  Ab 12-Cd  ')));
 
       expect(find.text('Number plate'), findsNothing);
-      expect(find.textContaining('Ab 12-Cd'), findsNothing);
+      expect(find.text('Ab 12-Cd'), findsOneWidget);
 
       await _openNumberPlateDialog(tester);
 
@@ -669,7 +669,7 @@ void main() {
       }
     });
 
-    testWidgets('home page shows no plate text or layout placeholders', (tester) async {
+    testWidgets('card shows the saved plate with no layout shift and no placeholder when unset', (tester) async {
       _setView(tester);
       final plainStore = _MemoryStore(_savedData());
       await _pumpHome(tester, plainStore);
@@ -679,11 +679,13 @@ void main() {
       expect(bars, findsNWidgets(2));
       final plainOilBar = tester.getTopLeft(bars.first);
       final plainInsuranceBar = tester.getTopLeft(bars.last);
+      expect(find.text('Number plate'), findsNothing);
+      expect(find.textContaining('Ab 12-Cd'), findsNothing);
 
       final plateStore = _MemoryStore(_savedData(plateNumber: 'Ab 12-Cd'));
       await _pumpHome(tester, plateStore);
       expect(find.text('Number plate'), findsNothing);
-      expect(find.textContaining('Ab 12-Cd'), findsNothing);
+      expect(find.text('Ab 12-Cd'), findsOneWidget);
       expect(tester.getTopLeft(find.text('Odometer')), plainOdometer);
       expect(tester.getTopLeft(find.text('Oil change')), plainOil);
       expect(tester.getTopLeft(bars.first), plainOilBar);

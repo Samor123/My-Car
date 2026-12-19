@@ -286,12 +286,14 @@ void main() {
   });
 
   testWidgets(
-    'odometer secondary text meets 4.5:1 contrast at the lightest gradient stop',
+    'odometer secondary text meets 4.5:1 contrast over its lightest background',
     (tester) async {
       _setView(tester);
       await _pumpHome(tester);
 
-      const lightestGradientStop = Color(0xff175cd3);
+      // Lightest text-area background of the glass odometer card: the base
+      // #1b63d8 plus the brightest flowing overlays, compositing to #206ce0.
+      const lightestLocalBackground = Color(0xff206ce0);
       for (final text in <String>['Odometer', 'miles', 'Updated 01/03/2026']) {
         final widget = tester.widget<Text>(find.text(text));
         final color = widget.style!.color!;
@@ -299,18 +301,14 @@ void main() {
         expect(alphaByte, greaterThanOrEqualTo((0.9 * 255).ceil()));
 
         final ratio = _contrastRatio(
-          _compositeOver(color, lightestGradientStop),
-          lightestGradientStop,
+          _compositeOver(color, lightestLocalBackground),
+          lightestLocalBackground,
         );
         expect(
           ratio,
           greaterThanOrEqualTo(4.5),
           reason: '$text contrast ratio was $ratio',
         );
-        if (text == 'Odometer') {
-          // 90% white composited over #175cd3 is documented as 5.18:1.
-          expect(ratio, closeTo(5.18, 0.01));
-        }
       }
     },
   );

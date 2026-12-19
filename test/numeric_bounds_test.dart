@@ -269,6 +269,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Due at 10,004,999 miles'), findsOneWidget);
 
+    await tester.ensureVisible(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pumpAndSettle();
     expect(find.text('Limit at 19,999,998 miles'), findsOneWidget);
