@@ -68,6 +68,13 @@ Finder _renewalRing() => find.byWidgetPredicate(
           widget.painter.runtimeType.toString() == '_RingPainter',
     );
 
+Finder _odometerImage() => find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == 'assets/odometer.png',
+    );
+
 Future<void> _pumpHome(
   WidgetTester tester,
   DataStore store, {
@@ -251,11 +258,11 @@ void main() {
       (tester) async {
     await _pumpHome(tester, _MemoryStore(_synthetic()));
     final phoneCard = tester.getRect(_odometerCard());
-    final phoneIcon = tester.getSize(find.byType(Image));
+    final phoneIcon = tester.getSize(_odometerImage());
 
     await _pumpHome(tester, _MemoryStore(_synthetic()), width: 800, height: 1200);
     final tabletCard = tester.getRect(_odometerCard());
-    final tabletIcon = tester.getSize(find.byType(Image));
+    final tabletIcon = tester.getSize(_odometerImage());
 
     expect(tabletCard.height, greaterThan(phoneCard.height * 1.3));
     expect(tabletIcon.width, greaterThan(phoneIcon.width * 1.5));
@@ -267,8 +274,8 @@ void main() {
       (tester) async {
     await _pumpHome(tester, _MemoryStore(_synthetic()));
     expect(tester.takeException(), isNull);
-    expect(find.byType(Image), findsOneWidget);
-    final image = tester.widget<Image>(find.byType(Image));
+    expect(_odometerImage(), findsOneWidget);
+    final image = tester.widget<Image>(_odometerImage());
     expect(image.image, isA<AssetImage>());
     expect((image.image as AssetImage).assetName, 'assets/odometer.png');
     expect(image.fit, BoxFit.contain);
@@ -277,23 +284,23 @@ void main() {
     expect(image.opacity, isNull);
     expect(image.excludeFromSemantics, isTrue);
 
-    final iconSize = tester.getSize(find.byType(Image));
+    final iconSize = tester.getSize(_odometerImage());
     expect(iconSize.width, closeTo(iconSize.height, 0.01));
     expect(
-      find.ancestor(of: find.byType(Image), matching: find.byType(Opacity)),
+      find.ancestor(of: _odometerImage(), matching: find.byType(Opacity)),
       findsNothing,
     );
     expect(
-      find.ancestor(of: find.byType(Image), matching: find.byType(ColorFiltered)),
+      find.ancestor(of: _odometerImage(), matching: find.byType(ColorFiltered)),
       findsNothing,
     );
     expect(
-      find.ancestor(of: find.byType(Image), matching: find.byType(ShaderMask)),
+      find.ancestor(of: _odometerImage(), matching: find.byType(ShaderMask)),
       findsNothing,
     );
 
     // Decorative only: no tap target or placeholder semantics.
-    await tester.tap(find.byType(Image));
+    await tester.tap(_odometerImage());
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(find.text('Odometer'), findsOneWidget);
