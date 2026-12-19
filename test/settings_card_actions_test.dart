@@ -125,7 +125,11 @@ void main() {
       for (var i = 0; i < titles.length; i++) {
         final title = inDialog(find.text(titles[i]));
         expect(title, findsOneWidget);
-        expect(inDialog(find.text(subtitles[i])), findsOneWidget);
+        final subtitle = inDialog(find.text(subtitles[i]));
+        expect(subtitle, findsOneWidget);
+        final subtitleWidget = tester.widget<Text>(subtitle);
+        expect(subtitleWidget.maxLines, 1);
+        expect(subtitleWidget.overflow, TextOverflow.ellipsis);
         positions.add(tester.getTopLeft(title).dy);
       }
       for (var i = 1; i < positions.length; i++) {
