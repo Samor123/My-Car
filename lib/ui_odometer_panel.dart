@@ -39,6 +39,10 @@ Widget _odometerPanel(CarData data, DateTime today) {
         width - hPad * 2 - baseGauge - gaugeGap - dividerWidth - infoGap,
       );
       final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
+      // Fine optical adjustments: plate up/left, text column right.
+      final plateLift = (width * 0.012).clamp(3.0, 6.0);
+      final plateLeftShift = (width * 0.014).clamp(3.5, 7.0);
+      final textShift = (width * 0.015).clamp(4.0, 8.0);
       final stripHeight = math.max(
         (width * 0.105).clamp(34.0, 50.0),
         textScaler.scale(updateFont) * 2.0 + 8,
@@ -95,6 +99,9 @@ Widget _odometerPanel(CarData data, DateTime today) {
                               milesFont: milesFont,
                               plateWidth: plateWidth,
                               plateHeight: plateHeight,
+                              plateLift: plateLift,
+                              plateLeftShift: plateLeftShift,
+                              textShift: textShift,
                             ),
                           ),
                         ),
@@ -124,6 +131,9 @@ Widget _odometerInfo({
   required double milesFont,
   required double plateWidth,
   required double plateHeight,
+  required double plateLift,
+  required double plateLeftShift,
+  required double textShift,
 }) {
   final plate = data.plateNumber;
   return Column(
@@ -134,20 +144,23 @@ Widget _odometerInfo({
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Odometer',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: headingFont,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.2,
-                  height: 1.15,
-                  shadows: _odometerSoftShadow,
+            child: Padding(
+              padding: EdgeInsets.only(left: textShift),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Odometer',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: headingFont,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                    height: 1.15,
+                    shadows: _odometerSoftShadow,
+                  ),
                 ),
               ),
             ),
@@ -155,51 +168,60 @@ Widget _odometerInfo({
           const SizedBox(width: 8),
           // Fixed slot keeps the card height and heading position identical
           // whether the plate is set, cleared or carries a long value.
-          SizedBox(
-            width: plateWidth,
-            height: plateHeight,
-            child: plate == null
-                ? const SizedBox.expand()
-                : _odometerPlate(plate, plateHeight),
+          Padding(
+            padding: EdgeInsets.only(right: plateLeftShift),
+            child: SizedBox(
+              width: plateWidth,
+              height: plateHeight,
+              child: plate == null
+                  ? const SizedBox.expand()
+                  : Transform.translate(
+                      offset: Offset(0, -plateLift),
+                      child: _odometerPlate(plate, plateHeight),
+                    ),
+            ),
           ),
         ],
       ),
       SizedBox(height: (numberFont * 0.1).clamp(2.0, 6.0)),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              formatThousands(data.odometerMiles),
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: numberFont,
-                fontWeight: FontWeight.w800,
-                height: 1.05,
-                letterSpacing: -0.4,
-                shadows: _odometerNumberShadow,
+      Padding(
+        padding: EdgeInsets.only(left: textShift),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                formatThousands(data.odometerMiles),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: numberFont,
+                  fontWeight: FontWeight.w800,
+                  height: 1.05,
+                  letterSpacing: -0.4,
+                  shadows: _odometerNumberShadow,
+                ),
               ),
-            ),
-            SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
-            Text(
-              'miles',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                color: _odometerSecondary,
-                fontSize: milesFont,
-                fontWeight: FontWeight.w500,
-                height: 1.1,
-                shadows: _odometerSoftShadow,
+              SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
+              Text(
+                'miles',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: _odometerSecondary,
+                  fontSize: milesFont,
+                  fontWeight: FontWeight.w500,
+                  height: 1.1,
+                  shadows: _odometerSoftShadow,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ],
