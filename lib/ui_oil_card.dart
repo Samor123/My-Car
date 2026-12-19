@@ -2,7 +2,7 @@ part of 'home_screen.dart';
 
 const double _oilCardBorderWidth = 0.8;
 const double _oilCardBaseInnerWidth = 398.0 - 2 * _oilCardBorderWidth;
-const Color _oilCardInk = Color(0xff9f3b0a);
+const Color _oilCardInk = Color(0xffa65a00);
 const Color _oilCardUsageInk = Color(0xff4a2a17);
 const Color _oilCardTrack = Color(0xffeee7f0);
 const Color _oilCardProgress = Color(0xffd95504);
@@ -11,8 +11,9 @@ const Color _oilCardSurface = Color(0xfffdf3e3);
 // Worst-case info-surface contrast (WCAG 2.x): the ivory veil (#fffaf3 at
 // 90.2%) over the darkest gold-over-base layering before it composites to
 // #fef7ec (luminance 0.936). Even the conservative bound #fbf2e2 (luminance
-// 0.895) keeps title/figure/chevron #9f3b0a at 6.09:1, usage/expanded text
-// #4a2a17 at 11.56:1, and progress fill #d95504 over track #eee7f0 at 3.30:1.
+// 0.895) keeps title/figure/chevron/icon #a65a00 at 4.63:1, usage/expanded
+// text #4a2a17 at 11.56:1, and progress fill #d95504 over track #eee7f0 at
+// 3.30:1.
 // The unchanged shared status pill keeps its inherited colors: its surface is
 // lighter than the old pale-peach fill (luminance 0.8355), so neither pill
 // state loses contrast against today's rendering.
@@ -118,13 +119,33 @@ extension _OilCardExt on _HomeScreenState {
 
                   final figureStyle = TextStyle(
                     color: _oilCardInk,
-                    fontSize: 29.0 * 0.8 * scale,
+                    fontSize: 29.0 * 0.8 * 1.1 * scale,
                     fontWeight: FontWeight.w700,
                   );
+                  final figureLabelStyle = TextStyle(
+                    color: _oilCardInk,
+                    fontSize: 29.0 * 0.8 * 0.95 * scale,
+                    fontWeight: FontWeight.w600,
+                  );
+                  final TextSpan figureSpan;
+                  if (empty) {
+                    figureSpan = TextSpan(text: figure);
+                  } else {
+                    final splitAt = figure.indexOf(' ');
+                    figureSpan = TextSpan(
+                      children: <InlineSpan>[
+                        TextSpan(text: figure.substring(0, splitAt)),
+                        TextSpan(
+                          text: figure.substring(splitAt),
+                          style: figureLabelStyle,
+                        ),
+                      ],
+                    );
+                  }
                   final figurePainter = TextPainter(
                     text: TextSpan(
-                      text: figure,
                       style: defaultStyle.merge(figureStyle),
+                      children: <InlineSpan>[figureSpan],
                     ),
                     maxLines: 1,
                     textDirection: textDirection,
@@ -286,8 +307,8 @@ extension _OilCardExt on _HomeScreenState {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.center,
                                         children: [
-                                          Text(
-                                            figure,
+                                          Text.rich(
+                                            figureSpan,
                                             maxLines: 1,
                                             softWrap: false,
                                             style: figureStyle,

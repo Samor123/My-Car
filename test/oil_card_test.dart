@@ -185,13 +185,22 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(_inOil(find.text('Oil change')), findsOneWidget);
       expect(_inOil(find.text('1,580 miles left')), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(_inOil(find.text('1,580 miles left')))
-            .style!
-            .fontSize,
-        closeTo(23.2, 0.001),
+      final titleText = tester.widget<Text>(_inOil(find.text('Oil change')));
+      final figureText = tester.widget<Text>(
+        _inOil(find.text('1,580 miles left')),
       );
+      expect(figureText.style!.fontSize, closeTo(25.52, 0.001));
+      expect(figureText.style!.color, titleText.style!.color);
+      final figureSpans = (figureText.textSpan! as TextSpan).children!
+          .cast<TextSpan>();
+      expect(figureSpans.map((span) => span.text).join(), '1,580 miles left');
+      expect(figureSpans.first.style?.fontSize, isNull);
+      expect(figureSpans.last.style!.fontSize, closeTo(22.04, 0.001));
+      expect(figureSpans.last.style!.color, titleText.style!.color);
+      final dropIcon = tester.widget<Icon>(
+        _inOil(find.byIcon(Icons.water_drop)),
+      );
+      expect(dropIcon.color, titleText.style!.color);
       expect(_inOil(find.text('3,420 of 5,000 miles')), findsOneWidget);
       expect(_inOil(find.text('On track')), findsNothing);
       expect(_inOil(find.text('Used up')), findsNothing);
@@ -576,11 +585,11 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final oil = _oilRect(tester);
-      // Compact 23.2sp figure (20% below 29sp): 398 x 144.6 at 430dp/scale 1.0.
+      // 25.52sp figure number / 22.04sp unit: 398 x 147.6 at 430dp/scale 1.0.
       expect(oil.width, closeTo(398.0, 0.01));
       expect(oil.left, closeTo(16.0, 0.01));
       expect(oil.right, closeTo(414.0, 0.01));
-      expect(oil.height, closeTo(144.6, 0.5));
+      expect(oil.height, closeTo(147.6, 0.5));
 
       final odometerBackdrop = find.byWidgetPredicate(
         (widget) =>
@@ -772,8 +781,12 @@ void main() {
     final chevronColor = tester
         .widget<Icon>(_inOil(find.byIcon(Icons.expand_more)))
         .color!;
+    final dropIconColor = tester
+        .widget<Icon>(_inOil(find.byIcon(Icons.water_drop)))
+        .color!;
     expect(titleColor, figureColor);
     expect(chevronColor, titleColor);
+    expect(dropIconColor, titleColor);
     expect(
       _contrastRatio(titleColor, worstCaseBackground),
       greaterThanOrEqualTo(4.5),
