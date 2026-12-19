@@ -100,7 +100,13 @@ void main() {
   Future<void> openRestore(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Your data'));
+    final yourData = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('Your data'),
+    );
+    await tester.ensureVisible(yourData);
+    await tester.pumpAndSettle();
+    await tester.tap(yourData);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore from backup'));
     await tester.pumpAndSettle();

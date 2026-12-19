@@ -102,6 +102,14 @@ Future<void> _openSettings(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSettingsTile(WidgetTester tester, String title) async {
+  await _openSettings(tester);
+  await _tapVisible(
+    tester,
+    find.descendant(of: find.byType(Dialog), matching: find.text(title)),
+  );
+}
+
 void main() {
   for (final size in <Size>[const Size(640, 360), const Size(320, 300)]) {
     for (final scale in <double>[1.5, 2.0]) {
@@ -118,7 +126,7 @@ void main() {
           );
           expect(tester.takeException(), isNull);
 
-          await _tapVisible(tester, find.byTooltip('Oil change'));
+          await _openSettingsTile(tester, 'Oil change');
           expect(find.text('Save oil change'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.tap(find.text('Cancel'));
@@ -126,7 +134,7 @@ void main() {
           expect(find.text('Save oil change'), findsNothing);
           expect(tester.takeException(), isNull);
 
-          await _tapVisible(tester, find.byTooltip('Insurance allowance'));
+          await _openSettingsTile(tester, 'Insurance allowance');
           expect(find.text('Save insurance'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.tap(find.text('Cancel'));
@@ -187,7 +195,7 @@ void main() {
         keyboardInset: 180,
       );
 
-      await _tapVisible(tester, find.byTooltip('Oil change'));
+      await _openSettingsTile(tester, 'Oil change');
       expect(tester.takeException(), isNull);
       expect(find.text('Save oil change'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -211,7 +219,7 @@ void main() {
       _setView(tester, const Size(640, 360));
       await _pumpHome(tester, _MemoryStore(CarData.empty()), textScale: 1.5);
 
-      await _tapVisible(tester, find.byTooltip('Insurance allowance'));
+      await _openSettingsTile(tester, 'Insurance allowance');
       await tester.enterText(find.byType(TextField).at(0), '5000');
       await tester.enterText(find.byType(TextField).at(1), '250');
       await tester.tap(find.text('Save insurance'));
@@ -244,7 +252,7 @@ void main() {
         keyboardInset: 180,
       );
 
-      await _tapVisible(tester, find.byTooltip('Insurance allowance'));
+      await _openSettingsTile(tester, 'Insurance allowance');
       await tester.enterText(find.byType(TextField).at(0), '5000');
       await tester.enterText(find.byType(TextField).at(1), '250');
       await tester.tap(find.text('Save insurance'));

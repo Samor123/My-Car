@@ -167,8 +167,43 @@ void main() {
     }
 
     expectButton(find.byTooltip('Settings'), 'Settings');
-    expectButton(find.byTooltip('Oil change'), 'Oil change');
-    expectButton(find.byTooltip('Insurance allowance'), 'Insurance allowance');
+    expect(find.byTooltip('Oil change'), findsNothing);
+    expect(find.byTooltip('Insurance allowance'), findsNothing);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final settingsDialog = find.byType(Dialog);
+    expect(
+      find.descendant(of: settingsDialog, matching: find.text('Oil change')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: settingsDialog,
+        matching: find.text('Insurance allowance'),
+      ),
+      findsOneWidget,
+    );
+    await _tapVisible(
+      tester,
+      find.descendant(of: settingsDialog, matching: find.text('Oil change')),
+    );
+    expect(find.text('Save oil change'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await _tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Insurance allowance'),
+      ),
+    );
+    expect(find.text('Save insurance'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();

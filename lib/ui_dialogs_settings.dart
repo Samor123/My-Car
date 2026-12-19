@@ -1,6 +1,12 @@
 part of 'home_screen.dart';
 
-enum _SettingsAction { updateReading, renewalDates, yourData }
+enum _SettingsAction {
+  updateReading,
+  oilChange,
+  insuranceAllowance,
+  renewalDates,
+  yourData,
+}
 
 InputDecoration _premiumDecoration({
   String? hint,
@@ -174,7 +180,7 @@ class _SettingsDialog extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Manage readings, renewal dates and your saved data.',
+            'Manage readings, oil, insurance, renewal dates and your saved data.',
             style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
           ),
           const SizedBox(height: 16),
@@ -185,6 +191,24 @@ class _SettingsDialog extends StatelessWidget {
             title: 'Update reading',
             subtitle: 'Change the current odometer',
             onTap: () => Navigator.pop(context, _SettingsAction.updateReading),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
+            icon: Icons.water_drop_outlined,
+            iconColor: _oilDeep,
+            iconBg: _oilFill,
+            title: 'Oil change',
+            subtitle: 'Change the oil-change date and mileage',
+            onTap: () => Navigator.pop(context, _SettingsAction.oilChange),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
+            icon: Icons.verified_user_outlined,
+            iconColor: _insDeep,
+            iconBg: _insFill,
+            title: 'Insurance allowance',
+            subtitle: 'Change the insurance allowance and period',
+            onTap: () => Navigator.pop(context, _SettingsAction.insuranceAllowance),
           ),
           const SizedBox(height: 12),
           _SettingsTile(

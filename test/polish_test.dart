@@ -82,12 +82,23 @@ void main() {
     final store = _MemoryStore(CarData.empty());
     await _pumpHome(tester, store);
 
-    await _tapVisible(tester, find.byTooltip('Oil change'));
+    await _tapVisible(tester, find.byTooltip('Settings'));
+    await _tapVisible(
+      tester,
+      find.descendant(of: find.byType(Dialog), matching: find.text('Oil change')),
+    );
     _expectDateHint(tester, 0);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    await _tapVisible(tester, find.byTooltip('Insurance allowance'));
+    await _tapVisible(tester, find.byTooltip('Settings'));
+    await _tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Insurance allowance'),
+      ),
+    );
     _expectDateHint(tester, 2);
     _expectDateHint(tester, 3);
     expect(find.text(_expectedDateHint), findsNWidgets(2));

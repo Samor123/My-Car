@@ -25,8 +25,8 @@ extension _OilCardExt on _HomeScreenState {
       status = oilStatus(data.odometerMiles, oil.mileageAtChange);
       usage = '${formatThousands(used)} of ${formatThousands(oilLimitMiles)} miles';
     }
-    final deep = const Color(0xffc2410c);
-    final fill = const Color(0xfffde8d8);
+    final deep = _oilDeep;
+    final fill = _oilFill;
     return Container(
       decoration: BoxDecoration(
         color: fill,
@@ -40,58 +40,42 @@ extension _OilCardExt on _HomeScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.water_drop, color: deep),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
-                        ),
-                        const SizedBox(width: 40, height: 40),
-                      ],
+                    Icon(Icons.water_drop, color: deep),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Oil change', style: TextStyle(color: deep, fontWeight: FontWeight.w600)),
                     ),
-                    const SizedBox(height: 8),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            figure,
-                            style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-                          ),
-                          if (!empty && status != 'On track') ...[
-                            const SizedBox(width: 8),
-                            _statusPill(status),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                   ],
                 ),
-              ),
-              Positioned(
-                top: 12,
-                right: 12,
-                child: _labeledIconButton(
-                  label: 'Oil change',
-                  icon: Icons.more_vert,
-                  onPressed: _showOilForm,
-                  color: deep,
-                  iconSize: 20,
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        figure,
+                        style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                      ),
+                      if (!empty && status != 'On track') ...[
+                        const SizedBox(width: 8),
+                        _statusPill(status),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
           Stack(
             children: [

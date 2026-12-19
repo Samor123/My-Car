@@ -45,7 +45,15 @@ Future<void> _pumpHome(WidgetTester tester, _MemoryStore store) async {
 }
 
 Future<void> _openOilDialog(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Oil change'));
+  await tester.tap(find.byTooltip('Settings'));
+  await tester.pumpAndSettle();
+  final tile = find.descendant(
+    of: find.byType(Dialog),
+    matching: find.text('Oil change'),
+  );
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
   await tester.pumpAndSettle();
 }
 

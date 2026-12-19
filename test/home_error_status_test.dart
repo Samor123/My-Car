@@ -57,11 +57,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openYourData(WidgetTester tester) async {
+  Future<void> openSettingsTile(WidgetTester tester, String label) async {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Your data'));
+    final tile = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text(label),
+    );
+    await tester.ensureVisible(tile);
     await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openYourData(WidgetTester tester) async {
+    await openSettingsTile(tester, 'Your data');
   }
 
   testWidgets('load error shows error state with blocked settings and no raw details',
@@ -131,10 +141,7 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Update reading'));
-    await tester.pumpAndSettle();
+    await openSettingsTile(tester, 'Update reading');
     await tester.enterText(find.byType(TextField), '1500');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -150,10 +157,7 @@ void main() {
 
     store.saveError = const FileSystemException('Write failed', 'C:\\secret\\data.json.tmp');
 
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Update reading'));
-    await tester.pumpAndSettle();
+    await openSettingsTile(tester, 'Update reading');
     await tester.enterText(find.byType(TextField), '1500');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -172,10 +176,7 @@ void main() {
     await tester.pumpAndSettle();
 
     store.saveError = null;
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Update reading'));
-    await tester.pumpAndSettle();
+    await openSettingsTile(tester, 'Update reading');
     await tester.enterText(find.byType(TextField), '1500');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

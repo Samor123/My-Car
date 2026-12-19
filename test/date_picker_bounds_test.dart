@@ -202,7 +202,13 @@ void main() {
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Renewal dates'));
+    final renewalTile = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.text('Renewal dates'),
+    );
+    await tester.ensureVisible(renewalTile);
+    await tester.pumpAndSettle();
+    await tester.tap(renewalTile);
     await tester.pumpAndSettle();
 
     await tapField(tester, 0);

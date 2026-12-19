@@ -166,6 +166,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (action == null || !mounted) return;
     if (action == _SettingsAction.updateReading) {
       await _showUpdateReading();
+    } else if (action == _SettingsAction.oilChange) {
+      await _showOilForm();
+    } else if (action == _SettingsAction.insuranceAllowance) {
+      await _showInsuranceForm();
     } else if (action == _SettingsAction.renewalDates) {
       await _showRenewalForm();
     } else if (action == _SettingsAction.yourData) {

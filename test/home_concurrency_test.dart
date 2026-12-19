@@ -60,7 +60,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Second mutation starts while the first write is still pending.
-    await tester.tap(find.byTooltip('Oil change'));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final oilTile = find.descendant(of: find.byType(Dialog), matching: find.text('Oil change'));
+    await tester.ensureVisible(oilTile);
+    await tester.pumpAndSettle();
+    await tester.tap(oilTile);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save oil change'));
     await tester.pumpAndSettle();

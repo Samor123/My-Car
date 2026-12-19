@@ -1,10 +1,5 @@
 part of 'home_screen.dart';
 
-const Color _oilDeep = Color(0xffc2410c);
-const Color _oilFill = Color(0xfffde8d8);
-const Color _insDeep = Color(0xff1a7f4b);
-const Color _insFill = Color(0xffd9f2e3);
-
 class _OilFormResult {
   final DateTime date;
   final int mileageAtChange;

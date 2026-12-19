@@ -29,8 +29,8 @@ extension _InsuranceCardExt on _HomeScreenState {
       usage = '${formatThousands(used)} of ${formatThousands(ins.allowanceMiles)} miles';
       daysPhrase = daysLeftPhrase(ins.periodEnd, today);
     }
-    final deep = const Color(0xff1a7f4b);
-    final fill = const Color(0xffd9f2e3);
+    final deep = _insDeep;
+    final fill = _insFill;
     // title days part colour deep green already
     return Container(
       decoration: BoxDecoration(
@@ -45,81 +45,65 @@ extension _InsuranceCardExt on _HomeScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Icon(Icons.shield, color: deep, size: 24),
-                              const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: empty
-                              ? Text('Insurance', style: TextStyle(color: deep, fontWeight: FontWeight.w600))
-                              : RichText(
-                                  text: TextSpan(
-                                    style: TextStyle(color: deep, fontWeight: FontWeight.w600, fontSize: 14),
-                                    children: [
-                                      const TextSpan(text: 'Insurance · '),
-                                      TextSpan(
-                                        text: daysPhrase.replaceFirst('Insurance · ', ''),
-                                        style: const TextStyle(color: Color(0xff1a7f4b), fontSize: 12, fontWeight: FontWeight.w600),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(width: 40, height: 40),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          Text(
-                            figure,
-                            style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
-                          ),
-                          if (!empty && status != 'On track') ...[
-                            const SizedBox(width: 8),
-                            _statusPill(status),
-                          ],
+                          Icon(Icons.shield, color: deep, size: 24),
+                          const Icon(Icons.shield_outlined, color: Colors.white, size: 16),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: empty
+                          ? Text('Insurance', style: TextStyle(color: deep, fontWeight: FontWeight.w600))
+                          : RichText(
+                              text: TextSpan(
+                                style: TextStyle(color: deep, fontWeight: FontWeight.w600, fontSize: 14),
+                                children: [
+                                  const TextSpan(text: 'Insurance · '),
+                                  TextSpan(
+                                    text: daysPhrase.replaceFirst('Insurance · ', ''),
+                                    style: const TextStyle(color: _insDeep, fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
                   ],
                 ),
-              ),
-              Positioned(
-                top: 12,
-                right: 12,
-                child: _labeledIconButton(
-                  label: 'Insurance allowance',
-                  icon: Icons.more_vert,
-                  onPressed: _showInsuranceForm,
-                  color: deep,
-                  iconSize: 20,
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        figure,
+                        style: TextStyle(color: deep, fontSize: 29, fontWeight: FontWeight.w600),
+                      ),
+                      if (!empty && status != 'On track') ...[
+                        const SizedBox(width: 8),
+                        _statusPill(status),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
           Stack(
             children: [

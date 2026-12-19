@@ -157,6 +157,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openSettingsTile(WidgetTester tester, String title) async {
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final tile = find.descendant(of: find.byType(Dialog), matching: find.text(title));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('update reading form accepts 9,999,999 and rejects 10,000,000',
       (tester) async {
     final store = _MemoryStore(CarData.empty());
@@ -191,8 +201,7 @@ void main() {
     }));
     await pumpHome(tester, store);
 
-    await tester.tap(find.byTooltip('Oil change'));
-    await tester.pumpAndSettle();
+    await openSettingsTile(tester, 'Oil change');
     await tester.enterText(find.byType(TextField).at(1), '10000000');
     await tester.tap(find.text('Save oil change'));
     await tester.pumpAndSettle();
@@ -216,8 +225,7 @@ void main() {
     }));
     await pumpHome(tester, store);
 
-    await tester.tap(find.byTooltip('Insurance allowance'));
-    await tester.pumpAndSettle();
+    await openSettingsTile(tester, 'Insurance allowance');
 
     await tester.enterText(find.byType(TextField).at(0), '10000000');
     await tester.enterText(find.byType(TextField).at(1), '9,999,999');
