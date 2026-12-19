@@ -265,18 +265,6 @@ extension _OilCardExt on _HomeScreenState {
                                     height: 24.0 * scale,
                                     child: Row(
                                       children: [
-                                        SizedBox(
-                                          width: 24.0 * scale,
-                                          height: 24.0 * scale,
-                                          child: Center(
-                                            child: Icon(
-                                              Icons.water_drop,
-                                              color: _oilCardInk,
-                                              size: 18.0 * scale,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(width: 5.0 * scale),
                                         Expanded(
                                           child: FittedBox(
                                             fit: BoxFit.scaleDown,

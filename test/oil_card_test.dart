@@ -197,10 +197,7 @@ void main() {
       expect(figureSpans.first.style?.fontSize, isNull);
       expect(figureSpans.last.style!.fontSize, closeTo(22.04, 0.001));
       expect(figureSpans.last.style!.color, titleText.style!.color);
-      final dropIcon = tester.widget<Icon>(
-        _inOil(find.byIcon(Icons.water_drop)),
-      );
-      expect(dropIcon.color, titleText.style!.color);
+      expect(_inOil(find.byIcon(Icons.water_drop)), findsNothing);
       expect(_inOil(find.text('3,420 of 5,000 miles')), findsOneWidget);
       expect(_inOil(find.text('On track')), findsNothing);
       expect(_inOil(find.text('Used up')), findsNothing);
@@ -644,21 +641,53 @@ void main() {
       expect(find.text('68,420'), findsOneWidget);
       expect(find.text('Updated 09/05/2031'), findsOneWidget);
 
-      final insuranceContainer = find.byWidgetPredicate(
-        (widget) =>
-            widget is Container &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration! as BoxDecoration).color ==
-                const Color(0xffd9f2e3),
-      );
-      expect(insuranceContainer, findsOneWidget);
+      final insuranceCard = find.byKey(const Key('insurance-card'));
+      expect(insuranceCard, findsOneWidget);
+      final insuranceContainer = tester.widget<Container>(insuranceCard);
       final insuranceDecoration =
-          tester.widget<Container>(insuranceContainer).decoration!
-              as BoxDecoration;
-      expect(insuranceDecoration.borderRadius, BorderRadius.circular(14));
-      final border = insuranceDecoration.border! as Border;
-      expect(border.top.color, const Color(0xffacdcbc));
-      expect(border.top.width, 0.8);
+          insuranceContainer.decoration! as BoxDecoration;
+      expect(insuranceDecoration.borderRadius, BorderRadius.circular(20));
+      expect(insuranceDecoration.border, isNull);
+      expect(insuranceContainer.child, isA<ClipRRect>());
+      expect(
+        find.descendant(
+          of: insuranceCard,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                widget.painter != null &&
+                widget.painter.runtimeType.toString() ==
+                    '_InsuranceCardBackdropPainter',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: insuranceCard,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is CustomPaint &&
+                widget.painter != null &&
+                widget.painter.runtimeType.toString() ==
+                    '_InsuranceCardBorderPainter',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: insuranceCard,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName ==
+                    'assets/insurance.png',
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.byWidgetPredicate(
           (widget) =>
@@ -781,12 +810,9 @@ void main() {
     final chevronColor = tester
         .widget<Icon>(_inOil(find.byIcon(Icons.expand_more)))
         .color!;
-    final dropIconColor = tester
-        .widget<Icon>(_inOil(find.byIcon(Icons.water_drop)))
-        .color!;
     expect(titleColor, figureColor);
     expect(chevronColor, titleColor);
-    expect(dropIconColor, titleColor);
+    expect(_inOil(find.byIcon(Icons.water_drop)), findsNothing);
     expect(
       _contrastRatio(titleColor, worstCaseBackground),
       greaterThanOrEqualTo(4.5),
