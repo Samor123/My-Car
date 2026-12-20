@@ -52,8 +52,14 @@ const String _missingCarMessage = 'That car is no longer available';
 class HomeScreen extends StatefulWidget {
   final DataStore? store;
   final Future<String?> Function()? importBackup;
+  final Future<bool> Function(String json, String name)? exportBackup;
 
-  const HomeScreen({super.key, this.store, this.importBackup});
+  const HomeScreen({
+    super.key,
+    this.store,
+    this.importBackup,
+    this.exportBackup,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -124,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await _saveQueue;
       final store = await _dataStore();
       final d = await store.load();
+      final notice = store.loadNotice;
       if (!mounted) return;
       setState(() {
         _data = d;
@@ -133,6 +140,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _persistence = _PersistenceStatus.loaded;
         _loading = false;
       });
+      if (notice != null) {
+        _snack(notice);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -146,6 +156,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
 
   Future<void> _saveQueue = Future<void>.value();
+
+  Future<T> _enqueueOperation<T>(Future<T> Function() action) {
+    final previous = _saveQueue;
+    final current = previous.then((_) => action());
+    _saveQueue = current.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return current;
+  }
 
   Future<void> _enqueueSave(
     AppData Function(AppData current) transform, {
@@ -169,24 +189,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_loadError != null && !allowWhileLoadError) {
       throw StateError('Saved data could not be loaded');
     }
+    final next = transform(_data);
     try {
-      final next = transform(_data);
       final store = await _dataStore();
       await store.save(next);
-      if (!mounted) return;
-      setState(() {
-        _data = next;
-        if (_optimisticSelected != null &&
-            next.selected == _optimisticSelected) {
-          _optimisticSelected = null;
-        }
-        _loadError = null;
-        _persistence = _PersistenceStatus.saved;
-      });
     } catch (_) {
       if (mounted) setState(() => _persistence = _PersistenceStatus.failed);
       rethrow;
     }
+    if (!mounted) return;
+    setState(() {
+      _data = next;
+      if (_optimisticSelected != null && next.selected == _optimisticSelected) {
+        _optimisticSelected = null;
+      }
+      _loadError = null;
+      _persistence = _PersistenceStatus.saved;
+    });
   }
 
   void _snack(String msg, {bool error = false}) {
@@ -561,16 +580,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _exportBackup() async {
     if (_loadError != null) {
-      _snack('Your saved data could not be loaded. Retry or restore a backup.', error: true);
+      _snack(
+        'Your saved data could not be loaded. Retry or restore a backup.',
+        error: true,
+      );
       return;
     }
     try {
-      final iso = todayIso();
-      final exportData = BackupData(data: _data, exportedAt: iso);
-      final json = exportData.toJson();
-      final encoded = _encodeJson(json);
-      final name = 'mycar-backup-$iso.json';
-      final ok = await exportDataFile(encoded, name);
+      final ok = await _enqueueOperation<bool>(() async {
+        if (_loadError != null) {
+          throw StateError('Saved data could not be loaded');
+        }
+        final iso = todayIso();
+        final exportData = BackupData(data: _data, exportedAt: iso);
+        final json = exportData.toJson();
+        final encoded = _encodeJson(json);
+        final name = 'mycar-backup-$iso.json';
+        return (widget.exportBackup ?? exportDataFile)(encoded, name);
+      });
       if (!mounted) return;
       if (ok) {
         _snack('Backup saved');
@@ -578,6 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _snack('Export cancelled');
       }
     } catch (e) {
+      if (!mounted) return;
       _snack(backupFailureMessage(e, exporting: true), error: true);
     }
   }

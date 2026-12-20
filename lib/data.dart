@@ -769,39 +769,96 @@ class BackupData {
 
 // ---------- storage ----------
 
+const String _previousGenerationNotice =
+    'Your saved data was missing or damaged. The data went back one step to the previous save.';
+
 class DataStore {
   final Directory baseDir;
 
   DataStore(this.baseDir);
 
   static int _tmpCounter = 0;
-  Future<void> _pendingSave = Future<void>.value();
+  static final Map<String, Future<void>> _pendingSaves =
+      <String, Future<void>>{};
+  String? _loadNotice;
+
+  /// User-facing notice from the last [load], when the previous generation
+  /// had to be used. Null after a normal load.
+  String? get loadNotice => _loadNotice;
 
   File get _file => File('${baseDir.path}/data.json');
+  File get _previousFile => File('${baseDir.path}/data.prev.json');
+
+  /// Rename seam kept overridable so tests can simulate a crash at any step.
+  Future<void> renameFile(File source, File destination) =>
+      source.rename(destination.path);
 
   Future<AppData> load() async {
-    final f = _file;
-    if (await f.exists()) {
-      final text = await f.readAsString();
-      final decoded = jsonDecode(text);
-      final sv = _schemaVersionOf(decoded);
-      if (sv == null) {
-        throw const FormatException('Saved data file is not valid');
+    _loadNotice = null;
+    await _waitForPendingSaves();
+    final original = _file;
+    if (await original.exists()) {
+      Object? failure;
+      StackTrace? failureStack;
+      var futureVersion = false;
+      try {
+        final text = await original.readAsString();
+        final decoded = jsonDecode(text);
+        final sv = _schemaVersionOf(decoded);
+        if (sv == 1) {
+          // Known old format: forced zero, file untouched until first save.
+          await _cleanupTemporaries();
+          return AppData.empty();
+        }
+        if (sv != null && sv > AppData.knownSchemaVersion) {
+          futureVersion = true;
+          failure = FormatException('Unsupported schema version $sv');
+          failureStack = StackTrace.current;
+        } else if (sv == AppData.knownSchemaVersion) {
+          try {
+            final data = AppData.fromLiveJson(decoded);
+            await _cleanupTemporaries();
+            return data;
+          } catch (e, st) {
+            failure = e;
+            failureStack = st;
+          }
+        } else {
+          failure = const FormatException('Saved data file is not valid');
+          failureStack = StackTrace.current;
+        }
+      } catch (e, st) {
+        failure = e;
+        failureStack = st;
       }
-      if (sv == 1) {
-        // Known old format: forced zero, file untouched until the first save.
-        return AppData.empty();
+      if (futureVersion) {
+        Error.throwWithStackTrace(failure, failureStack);
       }
-      if (sv > AppData.knownSchemaVersion) {
-        throw FormatException('Unsupported schema version $sv');
+      // Corrupt or unclassifiable original: keep it under a dated name and
+      // fall back to the previous generation when that file is valid.
+      final previous = await _readPreviousGeneration();
+      if (previous != null) {
+        await _archiveFile(original);
+        _loadNotice = _previousGenerationNotice;
+        await _cleanupTemporaries();
+        return previous;
       }
-      if (sv == AppData.knownSchemaVersion) {
-        return AppData.fromLiveJson(decoded);
+      Error.throwWithStackTrace(failure, failureStack);
+    }
+    if (await _previousFile.exists()) {
+      // No original: load the previous generation; orphan temporary recovery
+      // is cancelled while a previous generation exists.
+      final previous = await _readPreviousGeneration();
+      if (previous == null) {
+        throw const FormatException('Previous data file is not valid');
       }
-      throw const FormatException('Saved data file is not valid');
+      _loadNotice = _previousGenerationNotice;
+      await _cleanupTemporaries();
+      return previous;
     }
     final orphan = await _findOrphanTemp();
     if (orphan == null) {
+      await _cleanupTemporaries();
       return AppData.empty();
     }
     // Validate before promoting the orphan so a damaged temp file surfaces as
@@ -816,8 +873,53 @@ class DataStore {
       throw const FormatException('Orphaned temporary data file is not valid');
     }
     final data = AppData.fromLiveJson(decoded);
-    await orphan.rename(f.path);
+    await renameFile(orphan, original);
+    await _cleanupTemporaries();
     return data;
+  }
+
+  Future<AppData?> _readPreviousGeneration() async {
+    final previous = _previousFile;
+    if (!await previous.exists()) return null;
+    try {
+      final text = await previous.readAsString();
+      final decoded = jsonDecode(text);
+      if (_schemaVersionOf(decoded) != AppData.knownSchemaVersion) return null;
+      return AppData.fromLiveJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<AppData?> _readValidLiveFile(File file) async {
+    try {
+      final text = await file.readAsString();
+      final decoded = jsonDecode(text);
+      if (_schemaVersionOf(decoded) != AppData.knownSchemaVersion) return null;
+      return AppData.fromLiveJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _cleanupTemporaries() async {
+    if (!await baseDir.exists()) return;
+    try {
+      await for (final entity in baseDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = _baseName(entity.path);
+        if (name == 'data.json.tmp' || name.startsWith('data.json.tmp.')) {
+          try {
+            await entity.delete();
+          } catch (_) {
+            // A leftover temporary must never turn a successful load into an
+            // error.
+          }
+        }
+      }
+    } catch (_) {
+      // Cleaning stale temporaries is best effort during loading.
+    }
   }
 
   int? _schemaVersionOf(Object? decoded) {
@@ -860,40 +962,91 @@ class DataStore {
     return index < 0 ? path : path.substring(index + 1);
   }
 
+  String get _queueKey => baseDir.absolute.path;
+
+  Future<void> _waitForPendingSaves() async {
+    final pending = _pendingSaves[_queueKey];
+    if (pending != null) await pending;
+  }
+
   Future<void> save(AppData data) async {
     // Validate and canonicalize the exact document before touching disk so a
     // file the app cannot load, or an unnormalized value, is never written.
     final canonical = AppData.fromLiveJson(data.toJson()).toJson();
-    final previous = _pendingSave;
-    final operation = previous.then((_) => _write(jsonEncode(canonical)));
-    _pendingSave = operation.then<void>(
+    final encoded = jsonEncode(canonical);
+    final key = _queueKey;
+    final previous = _pendingSaves[key] ?? Future<void>.value();
+    final operation = previous.then((_) => _write(canonical, encoded));
+    final tail = operation.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
     );
-    await operation;
+    _pendingSaves[key] = tail;
+    try {
+      await operation;
+    } finally {
+      if (identical(_pendingSaves[key], tail)) {
+        await tail;
+      }
+      if (identical(_pendingSaves[key], tail)) {
+        _pendingSaves.remove(key);
+      }
+    }
   }
 
-  Future<void> _write(String encoded) async {
+  Future<void> _ensureWritable(File file) async {
+    final handle = await file.open(mode: FileMode.append);
+    await handle.close();
+  }
+
+  bool _sameCarsAndRevision(AppData existing, Map<String, dynamic> canonical) {
+    if (existing.dataRevision != canonical['dataRevision']) return false;
+    return jsonEncode(existing.toJson()['cars']) ==
+        jsonEncode(canonical['cars']);
+  }
+
+  Future<void> _write(Map<String, dynamic> canonical, String encoded) async {
     await baseDir.create(recursive: true);
     final tmpName =
         '${_file.path}.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.${_tmpCounter++}';
     final tmp = File(tmpName);
     File? archived;
+    var rotated = false;
     try {
       await tmp.writeAsString(encoded, flush: true);
-      if (await _file.exists() && !await _isValidLiveFile(_file)) {
-        archived = await _archiveExisting();
+      final original = _file;
+      if (await original.exists()) {
+        final existing = await _readValidLiveFile(original);
+        if (existing == null) {
+          // Old or corrupt original: kept dated, never enters rotation.
+          archived = await _archiveFile(original);
+        } else {
+          await _ensureWritable(original);
+          if (!_sameCarsAndRevision(existing, canonical)) {
+            // Move the original itself to previous generation before install.
+            await renameFile(original, _previousFile);
+            rotated = true;
+          }
+        }
       }
       try {
-        await tmp.rename(_file.path);
+        await renameFile(tmp, original);
       } catch (_) {
-        if (archived != null) {
+        if (rotated) {
           try {
-            if (await archived.exists() && !await _file.exists()) {
-              await archived.rename(_file.path);
+            if (await _previousFile.exists() && !await original.exists()) {
+              await renameFile(_previousFile, original);
             }
           } catch (_) {
-            // Keep the original write failure; never mask it with cleanup.
+            // Keep the original write failure.
+          }
+        } else if (archived != null) {
+          try {
+            if (await archived.exists() && !await original.exists()) {
+              await renameFile(archived, original);
+            }
+          } catch (_) {
+            // Keep the original write failure.
           }
         }
         rethrow;
@@ -910,19 +1063,7 @@ class DataStore {
     }
   }
 
-  Future<bool> _isValidLiveFile(File file) async {
-    try {
-      final text = await file.readAsString();
-      final decoded = jsonDecode(text);
-      if (_schemaVersionOf(decoded) != AppData.knownSchemaVersion) return false;
-      AppData.fromLiveJson(decoded);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<File> _archiveExisting() async {
+  Future<File> _archiveFile(File file) async {
     final now = DateTime.now().toUtc();
     String two(int n) => n.toString().padLeft(2, '0');
     String three(int n) => n.toString().padLeft(3, '0');
@@ -935,7 +1076,7 @@ class DataStore {
       archive = File('${baseDir.path}/data.archive-$stamp-$suffix.json');
       suffix++;
     }
-    await _file.rename(archive.path);
+    await renameFile(file, archive);
     return archive;
   }
 }

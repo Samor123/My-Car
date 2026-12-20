@@ -729,11 +729,28 @@ void main() {
         expect(await File('${dir.path}/$archiveName').readAsString(), oldRaw);
         expect(jsonDecode(await dataFile().readAsString()), next.toJson());
 
-        // Subsequent saves over a valid live file do not archive again.
-        await store.save(
-          next.updateCar('AB12', (c) => c.copyWith(odometerMiles: 5)),
+        // Subsequent saves over a valid live file do not archive again; the
+        // next data-changing save rotates the first v2 file to previous
+        // generation, never the old schema 1 file.
+        final updated = next.updateCar(
+          'AB12',
+          (c) => c.copyWith(odometerMiles: 5),
         );
-        expect(folderNames(), names);
+        await store.save(updated);
+        final afterNames = folderNames();
+        expect(afterNames.length, 3);
+        expect(
+          afterNames.where((n) => n.startsWith('data.archive-')).length,
+          1,
+        );
+        expect(afterNames, contains('data.prev.json'));
+        expect(afterNames, contains('data.json'));
+        expect(
+          jsonDecode(await File('${dir.path}/data.prev.json').readAsString()),
+          next.toJson(),
+        );
+        expect(jsonDecode(await dataFile().readAsString()), updated.toJson());
+        expect(await File('${dir.path}/$archiveName').readAsString(), oldRaw);
       },
     );
 

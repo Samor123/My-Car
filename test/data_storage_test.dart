@@ -139,21 +139,26 @@ void main() {
       },
     );
 
-    test('existing main file wins and orphan temp is left untouched', () async {
-      final main = validData();
-      final temp = validData().updateCar(
-        'TST101',
-        (car) => car.copyWith(odometerMiles: 1400),
-      );
-      await dataFile().writeAsString(jsonEncode(main.toJson()));
-      await tmpFile().writeAsString(jsonEncode(temp.toJson()));
+    test(
+      'existing main file wins and stale temp is cleaned on successful load',
+      () async {
+        final main = validData();
+        final temp = validData().updateCar(
+          'TST101',
+          (car) => car.copyWith(odometerMiles: 1400),
+        );
+        await dataFile().writeAsString(jsonEncode(main.toJson()));
+        final staleTemp = File('${dir.path}/data.json.tmp');
+        await staleTemp.writeAsString(jsonEncode(temp.toJson()));
 
-      final loaded = await store.load();
+        final loaded = await store.load();
 
-      expect(loaded.toJson(), main.toJson());
-      expect(await tmpFile().exists(), isTrue);
-      expect(await tmpFile().readAsString(), jsonEncode(temp.toJson()));
-    });
+        expect(loaded.toJson(), main.toJson());
+        expect(await staleTemp.exists(), isFalse);
+        expect(jsonDecode(await dataFile().readAsString()), main.toJson());
+        expect(store.loadNotice, isNull);
+      },
+    );
   });
 
   test('saved file always round-trips', () async {
@@ -324,8 +329,13 @@ void main() {
       final names = await dir
           .list()
           .map((e) => e.path.split(Platform.pathSeparator).last)
-          .toList();
-      expect(names, <String>['data.json']);
+          .toList()
+        ..sort();
+      expect(names, <String>['data.json', 'data.prev.json']);
+      expect(
+        jsonDecode(await File('${dir.path}/data.prev.json').readAsString()),
+        updates[updates.length - 2].toJson(),
+      );
     },
   );
 
@@ -344,11 +354,23 @@ void main() {
 
     final loaded = await store.load();
     expect(loaded.toJson(), anyOf(equals(a.toJson()), equals(b.toJson())));
+    final original = jsonDecode(await dataFile().readAsString());
+    final previous = jsonDecode(
+      await File('${dir.path}/data.prev.json').readAsString(),
+    );
+    expect(
+      <String>[
+        jsonEncode(original),
+        jsonEncode(previous),
+      ]..sort(),
+      <String>[jsonEncode(a.toJson()), jsonEncode(b.toJson())]..sort(),
+    );
     final names = await dir
         .list()
         .map((e) => e.path.split(Platform.pathSeparator).last)
-        .toList();
-    expect(names, <String>['data.json']);
+        .toList()
+      ..sort();
+    expect(names, <String>['data.json', 'data.prev.json']);
   });
 
   test(
