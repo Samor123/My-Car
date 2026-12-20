@@ -121,7 +121,7 @@ void main() {
         'Your data',
       ];
       const subtitles = <String>[
-        'Add or change the car plate number',
+        'TST 101 · 1 car',
         'Change the current odometer',
         'Change the oil-change date and mileage',
         'Change the insurance allowance and period',

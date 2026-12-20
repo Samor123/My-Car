@@ -3,6 +3,9 @@ part of 'home_screen.dart';
 String fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+String _withPlate(String title, String? plate) =>
+    plate == null || plate.isEmpty ? title : '$title · $plate';
+
 enum _PersistenceStatus { loaded, saved, failed }
 
 const Color _oilFill = Color(0xfffde8d8);

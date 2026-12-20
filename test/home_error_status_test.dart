@@ -173,6 +173,14 @@ void main() {
     expect(find.textContaining('Write failed'), findsNothing);
     expect(find.text('1,200'), findsOneWidget);
     expect(store.data.selectedCar!.odometerMiles, 1200);
+    expect(find.text('Update reading · TST 101'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '1500',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update reading · TST 101'), findsNothing);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();

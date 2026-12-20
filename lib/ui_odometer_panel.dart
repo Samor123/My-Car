@@ -13,7 +13,12 @@ const List<Shadow> _odometerSoftShadow = [
   Shadow(color: Color(0x4d000a1f), blurRadius: 6, offset: Offset(0, 1)),
 ];
 
-Widget _odometerPanel(CarData data, DateTime today) {
+Widget _odometerPanel(
+  CarData data,
+  DateTime today, {
+  bool canSwitchPlate = false,
+  VoidCallback? onPlateTap,
+}) {
   return LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
@@ -61,6 +66,17 @@ Widget _odometerPanel(CarData data, DateTime today) {
       );
       const radius = 24.0;
       final topInset = gaugeSize * 0.07;
+      final plateVisualLeft = width - hPad - plateWidth + plateRightShift;
+      final plateVisualTop = vPad + topInset - plateLift;
+      final hitWidth = math.min(width, math.max(48.0, plateWidth));
+      const hitHeight = 48.0;
+      final hitLeft = (plateVisualLeft + (plateWidth - hitWidth) / 2)
+          .clamp(0.0, math.max(0.0, width - hitWidth))
+          .toDouble();
+      final hitTop = math.max(
+        0.0,
+        plateVisualTop + (plateHeight - hitHeight) / 2,
+      );
       final updateText = data.odometerUpdated == null
           ? 'Updated —'
           : 'Updated ${fmtDate(data.odometerUpdated!)}';
@@ -113,6 +129,7 @@ Widget _odometerPanel(CarData data, DateTime today) {
                               plateHeight: plateHeight,
                               plateLift: plateLift,
                               plateRightShift: plateRightShift,
+                              showPlateChevron: canSwitchPlate,
                             ),
                           ),
                         ),
@@ -127,6 +144,26 @@ Widget _odometerPanel(CarData data, DateTime today) {
                   ),
                 ],
               ),
+              if (canSwitchPlate && onPlateTap != null)
+                Positioned(
+                  left: hitLeft,
+                  top: hitTop,
+                  width: hitWidth,
+                  height: hitHeight,
+                  child: Semantics(
+                    key: const Key('odometer-plate-switch'),
+                    container: true,
+                    button: true,
+                    label: 'Current plate ${data.plate}. Tap to choose another car',
+                    onTap: onPlateTap,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onPlateTap,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -144,6 +181,7 @@ Widget _odometerInfo({
   required double plateHeight,
   required double plateLift,
   required double plateRightShift,
+  required bool showPlateChevron,
 }) {
   final plate = data.plate;
   return Column(
@@ -180,7 +218,11 @@ Widget _odometerInfo({
             height: plateHeight,
             child: Transform.translate(
               offset: Offset(plateRightShift, -plateLift),
-              child: _odometerPlate(plate, plateHeight),
+              child: _odometerPlate(
+                plate,
+                plateHeight,
+                showChevron: showPlateChevron,
+              ),
             ),
           ),
         ],
@@ -227,7 +269,11 @@ Widget _odometerInfo({
   );
 }
 
-Widget _odometerPlate(String plate, double height) {
+Widget _odometerPlate(
+  String plate,
+  double height, {
+  bool showChevron = false,
+}) {
   final border = math.max(1.4, height * 0.05);
   final pad = height * 0.125;
   final innerHeight = math.max(0.0, height - pad * 2 - border * 2);
@@ -303,6 +349,16 @@ Widget _odometerPlate(String plate, double height) {
                           ),
                         ),
                       ),
+                      if (showChevron) ...[
+                        SizedBox(width: height * 0.06),
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.expand_more_rounded,
+                            size: innerHeight * 0.56,
+                            color: const Color(0xff0b0c0e),
+                          ),
+                        ),
+                      ],
                     ],
                   );
                 },

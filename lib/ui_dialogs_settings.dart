@@ -159,9 +159,20 @@ class _SettingsTile extends StatelessWidget {
 }
 
 class _SettingsDialog extends StatelessWidget {
-  final bool hasSelectedCar;
+  final String? selectedPlate;
+  final int carCount;
 
-  const _SettingsDialog({this.hasSelectedCar = true});
+  const _SettingsDialog({
+    required this.selectedPlate,
+    required this.carCount,
+  });
+
+  String get _plateDescription {
+    final plate = selectedPlate;
+    if (plate == null) return 'No cars';
+    final count = carCount == 1 ? '1 car' : '$carCount cars';
+    return '$plate · $count';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -189,10 +200,10 @@ class _SettingsDialog extends StatelessWidget {
             iconColor: _premiumNavy,
             iconBg: const Color(0xffe3e8f2),
             title: 'Number plate',
-            subtitle: 'Add or change the car plate number',
+            subtitle: _plateDescription,
             onTap: () => Navigator.pop(context, _SettingsAction.numberPlate),
           ),
-          if (hasSelectedCar) ...[
+          if (carCount > 0) ...[
             const SizedBox(height: 12),
             _SettingsTile(
               icon: Icons.speed_rounded,
@@ -246,58 +257,16 @@ class _SettingsDialog extends StatelessWidget {
   }
 }
 
-class _NumberPlateDialog extends StatelessWidget {
-  final AppData data;
-  final Future<bool> Function(String display) onAdd;
-
-  const _NumberPlateDialog({required this.data, required this.onAdd});
-
-  @override
-  Widget build(BuildContext context) {
-    return _PremiumDialogFrame(
-      icon: Icons.directions_car_outlined,
-      title: 'Number plate',
-      subtitle: 'Car registration',
-      actions: SizedBox(
-        width: double.infinity,
-        child: _premiumOutlinedButton(
-          label: 'Cancel',
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Add a car',
-            style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Enter a car plate number to add it. Each car keeps its own figures.',
-            style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
-          ),
-          const SizedBox(height: 18),
-          _PlateEntryForm(
-            data: data,
-            autofocus: true,
-            onAdd: (display) async {
-              final ok = await onAdd(display);
-              if (ok && context.mounted) Navigator.pop(context);
-              return ok;
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-}
-
 class _UpdateReadingDialog extends StatefulWidget {
   final CarData data;
+  final String? plate;
+  final Future<String?> Function(int newOdometer)? onSave;
 
-  const _UpdateReadingDialog({required this.data});
+  const _UpdateReadingDialog({
+    required this.data,
+    this.plate,
+    this.onSave,
+  });
 
   @override
   State<_UpdateReadingDialog> createState() => _UpdateReadingDialogState();
@@ -306,6 +275,7 @@ class _UpdateReadingDialog extends StatefulWidget {
 class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
   late final TextEditingController _ctrl;
   String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -323,9 +293,11 @@ class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
     if (_error != null) setState(() => _error = null);
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
+    final int newOdo;
     try {
-      final newOdo = CarData.parseMiles(_ctrl.text);
+      newOdo = CarData.parseMiles(_ctrl.text);
       if (widget.data.oil != null && newOdo < widget.data.oil!.mileageAtChange) {
         throw const FormatException(
           'Odometer is below the oil-change reading. Correct that card first.',
@@ -337,17 +309,43 @@ class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
           'Odometer is below the insurance start reading. Correct that card first.',
         );
       }
-      Navigator.pop(context, newOdo);
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+      return;
     }
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.pop(context, newOdo);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(newOdo);
+    } catch (e) {
+      saveError = _saveFailureMessage(e);
+    }
+    if (!mounted) return;
+    if (saveError != null) {
+      setState(() {
+        _saving = false;
+        _error = saveError;
+      });
+      return;
+    }
+    Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
-    return _PremiumDialogFrame(
+    return PopScope(
+      canPop: !_saving,
+      child: _PremiumDialogFrame(
       icon: Icons.speed_rounded,
-      title: 'Update reading',
+      title: _withPlate('Update reading', widget.plate),
       subtitle: 'Current odometer',
       error: _error,
       actions: Row(
@@ -356,14 +354,14 @@ class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
             child: _premiumPrimaryButton(
               label: 'Save',
               icon: Icons.check_rounded,
-              onPressed: _submit,
+              onPressed: _saving ? null : _submit,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: _premiumOutlinedButton(
               label: 'Cancel',
-              onPressed: () => Navigator.pop(context),
+              onPressed: _saving ? null : () => Navigator.pop(context),
             ),
           ),
         ],
@@ -406,6 +404,7 @@ class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
           const SizedBox(height: 16),
         ],
       ),
+      ),
     );
   }
 }
@@ -421,11 +420,15 @@ class _RenewalDatesDialog extends StatefulWidget {
   final DateTime today;
   final DateTime? motRenewal;
   final DateTime? permitRenewal;
+  final String? plate;
+  final Future<String?> Function(_RenewalDatesResult result)? onSave;
 
   const _RenewalDatesDialog({
     required this.today,
     this.motRenewal,
     this.permitRenewal,
+    this.plate,
+    this.onSave,
   });
 
   @override
@@ -437,6 +440,8 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
   late DateTime? _permit;
   late final TextEditingController _motCtrl;
   late final TextEditingController _permitCtrl;
+  String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -498,30 +503,58 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
     });
   }
 
-  void _submit() {
-    Navigator.pop(context, _RenewalDatesResult(motRenewal: _mot, permitRenewal: _permit));
+  Future<void> _submit() async {
+    if (_saving) return;
+    final result = _RenewalDatesResult(motRenewal: _mot, permitRenewal: _permit);
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.pop(context, result);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(result);
+    } catch (e) {
+      saveError = _saveFailureMessage(e);
+    }
+    if (!mounted) return;
+    if (saveError != null) {
+      setState(() {
+        _saving = false;
+        _error = saveError;
+      });
+      return;
+    }
+    Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
-    return _PremiumDialogFrame(
+    return PopScope(
+      canPop: !_saving,
+      child: _PremiumDialogFrame(
       icon: Icons.event_repeat_rounded,
-      title: 'Renewal dates',
+      title: _withPlate('Renewal dates', widget.plate),
       subtitle: 'MOT and Permit',
+      error: _error,
       actions: Row(
         children: [
           Expanded(
             child: _premiumPrimaryButton(
               label: 'Save',
               icon: Icons.check_rounded,
-              onPressed: _submit,
+              onPressed: _saving ? null : _submit,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: _premiumOutlinedButton(
               label: 'Cancel',
-              onPressed: () => Navigator.pop(context),
+              onPressed: _saving ? null : () => Navigator.pop(context),
             ),
           ),
         ],
@@ -556,6 +589,7 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
           ),
           const SizedBox(height: 16),
         ],
+      ),
       ),
     );
   }

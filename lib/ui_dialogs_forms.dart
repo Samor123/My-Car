@@ -11,11 +11,15 @@ class _OilChangeDialog extends StatefulWidget {
   final int currentOdometer;
   final DateTime today;
   final OilData? oil;
+  final String? plate;
+  final Future<String?> Function(_OilFormResult result)? onSave;
 
   const _OilChangeDialog({
     required this.currentOdometer,
     required this.today,
     this.oil,
+    this.plate,
+    this.onSave,
   });
 
   @override
@@ -27,6 +31,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
   late final TextEditingController _dateCtrl;
   late final TextEditingController _milesCtrl;
   String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -68,7 +73,9 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
+    final _OilFormResult result;
     try {
       final miles = CarData.parseMiles(_milesCtrl.text);
       if (miles > widget.currentOdometer) {
@@ -79,20 +86,47 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
         }
         throw const FormatException('Mileage at change cannot exceed odometer');
       }
-      Navigator.pop(context, _OilFormResult(date: _date, mileageAtChange: miles));
+      result = _OilFormResult(date: _date, mileageAtChange: miles);
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+      return;
     }
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.pop(context, result);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(result);
+    } catch (e) {
+      saveError = _saveFailureMessage(e);
+    }
+    if (!mounted) return;
+    if (saveError != null) {
+      setState(() {
+        _saving = false;
+        _error = saveError;
+      });
+      return;
+    }
+    Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
-    return _SetupDialogFrame(
+    return PopScope(
+      canPop: !_saving,
+      child: _SetupDialogFrame(
       fill: _oilFill,
       deep: _oilDeep,
       edge: _oilEdge,
       icon: Icons.water_drop_outlined,
-      title: 'Oil change',
+      title: _withPlate('Oil change', widget.plate),
       error: _error,
       actions: _dialogButtons(
         context,
@@ -100,6 +134,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
         edge: _oilEdge,
         saveLabel: 'Save oil change',
         onSave: _submit,
+        busy: _saving,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,6 +187,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
           const SizedBox(height: 16),
         ],
       ),
+      ),
     );
   }
 }
@@ -174,12 +210,21 @@ class InsuranceSetupDialog extends StatefulWidget {
   final int currentOdometer;
   final DateTime today;
   final InsuranceData? insurance;
+  final String? plate;
+  final Future<String?> Function(
+    int allowanceMiles,
+    int periodStartMileage,
+    DateTime periodStart,
+    DateTime periodEnd,
+  )? onSave;
 
   const InsuranceSetupDialog({
     super.key,
     required this.currentOdometer,
     required this.today,
     this.insurance,
+    this.plate,
+    this.onSave,
   });
 
   @override
@@ -194,6 +239,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
   DateTime? _startDate;
   DateTime? _endDate;
   String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -273,7 +319,9 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
+    final _InsuranceFormResult result;
     try {
       final allowanceText = _allowanceCtrl.text.trim();
       if (allowanceText.isEmpty) {
@@ -305,18 +353,45 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
         throw const FormatException('Period end date is required');
       }
       CarData.requireInsuranceValid(allowance, start, end);
-      Navigator.pop(
-        context,
-        _InsuranceFormResult(
-          allowanceMiles: allowance,
-          periodStartMileage: startMiles,
-          periodStart: start,
-          periodEnd: end,
-        ),
+      result = _InsuranceFormResult(
+        allowanceMiles: allowance,
+        periodStartMileage: startMiles,
+        periodStart: start,
+        periodEnd: end,
       );
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
+      return;
     }
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.pop(context, result);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(
+        result.allowanceMiles,
+        result.periodStartMileage,
+        result.periodStart,
+        result.periodEnd,
+      );
+    } catch (e) {
+      saveError = _saveFailureMessage(e);
+    }
+    if (!mounted) return;
+    if (saveError != null) {
+      setState(() {
+        _saving = false;
+        _error = saveError;
+      });
+      return;
+    }
+    Navigator.pop(context, true);
   }
 
   InputDecoration _dateDecoration() => _dialogDecoration(
@@ -331,12 +406,14 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return _SetupDialogFrame(
+    return PopScope(
+      canPop: !_saving,
+      child: _SetupDialogFrame(
       fill: _insFill,
       deep: _insDeep,
       edge: _insEdge,
       icon: Icons.verified_user_outlined,
-      title: 'Insurance',
+      title: _withPlate('Insurance', widget.plate),
       error: _error,
       actions: _dialogButtons(
         context,
@@ -344,6 +421,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
         edge: _insEdge,
         saveLabel: 'Save insurance',
         onSave: _submit,
+        busy: _saving,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,6 +489,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
           ),
           const SizedBox(height: 8),
         ],
+      ),
       ),
     );
   }

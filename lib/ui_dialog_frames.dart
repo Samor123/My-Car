@@ -74,13 +74,14 @@ Widget _dialogButtons(
   required Color edge,
   required String saveLabel,
   required VoidCallback onSave,
+  bool busy = false,
 }) {
   return Wrap(
     spacing: 10,
     runSpacing: 8,
     children: [
       FilledButton(
-        onPressed: onSave,
+        onPressed: busy ? null : onSave,
         style: FilledButton.styleFrom(
           backgroundColor: deep,
           foregroundColor: Colors.white,
@@ -92,7 +93,7 @@ Widget _dialogButtons(
         child: Text(saveLabel),
       ),
       OutlinedButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: busy ? null : () => Navigator.pop(context),
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white,
           foregroundColor: _dialogText,
@@ -320,7 +321,7 @@ Widget _premiumPrimaryButton({
 
 Widget _premiumOutlinedButton({
   required String label,
-  required VoidCallback onPressed,
+  required VoidCallback? onPressed,
   IconData? icon,
 }) {
   return OutlinedButton(

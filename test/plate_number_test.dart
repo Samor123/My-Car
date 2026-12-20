@@ -89,7 +89,7 @@ Future<void> _tapSettingsTile(WidgetTester tester, String title) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openNumberPlateDialog(WidgetTester tester) async {
+Future<void> _openPlatePage(WidgetTester tester) async {
   await _openSettings(tester);
   await _tapSettingsTile(tester, 'Number plate');
 }
@@ -101,8 +101,8 @@ TextField _plateField(WidgetTester tester) =>
     tester.widget<TextField>(find.byType(TextField));
 
 void main() {
-  group('Number plate Settings flow', () {
-    testWidgets('is the first Settings tile with exact copy, icon and colors', (
+  group('Number plate Settings page flow', () {
+    testWidgets('is the first Settings tile with plate/count description', (
       tester,
     ) async {
       _setView(tester);
@@ -110,19 +110,9 @@ void main() {
       await _openSettings(tester);
 
       expect(_inDialog(find.text('Choose a setting')), findsOneWidget);
-      expect(
-        _inDialog(
-          find.text(
-            'Manage your number plate, readings, oil, insurance, renewal dates and your saved data.',
-          ),
-        ),
-        findsNothing,
-      );
 
       final title = _inDialog(find.text('Number plate'));
-      final subtitle = _inDialog(
-        find.text('Add or change the car plate number'),
-      );
+      final subtitle = _inDialog(find.text('TST 101 · 1 car'));
       final updateReading = _inDialog(find.text('Update reading'));
       expect(title, findsOneWidget);
       expect(subtitle, findsOneWidget);
@@ -153,25 +143,33 @@ void main() {
     });
 
     testWidgets(
-      'opens empty, uppercases live, trims at save and adds without switching',
+      'opens full page, uppercases live, trims at save, keeps focus and does not switch',
       (tester) async {
         _setView(tester);
         final store = _MemoryStore(_savedData());
         await _pumpHome(tester, store);
 
-        await _openNumberPlateDialog(tester);
+        await _openPlatePage(tester);
 
-        expect(_inDialog(find.text('Car registration')), findsOneWidget);
-        expect(_inDialog(find.byType(TextField)), findsOneWidget);
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('Number plate · TST 101'), findsOneWidget);
+        expect(find.text('Car registration'), findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
         expect(_plateField(tester).controller!.text, isEmpty);
         expect(_plateField(tester).maxLines, 1);
         expect(_plateField(tester).maxLength, isNull);
-        expect(_inDialog(find.text('Enter a plate number')), findsOneWidget);
+        expect(
+          _plateField(tester).textCapitalization,
+          TextCapitalization.characters,
+        );
+        expect(_plateField(tester).autocorrect, isFalse);
+        expect(find.text('Enter a plate number'), findsOneWidget);
 
         await tester.enterText(find.byType(TextField), '  ab 12  ');
         await tester.pump();
         expect(_plateField(tester).controller!.text, '  AB 12  ');
-        expect(_inDialog(find.text('Enter a plate number')), findsNothing);
+        expect(find.text('Enter a plate number'), findsNothing);
 
         await tester.tap(find.text('Add'));
         await tester.pumpAndSettle();
@@ -184,85 +182,81 @@ void main() {
         expect(store.data.selected, 'TST101');
         expect(store.data.dataRevision, 2);
         expect(find.byType(Dialog), findsNothing);
-        expect(find.text('AB 12'), findsNothing);
-        expect(find.text('TST 101'), findsOneWidget);
+        expect(find.text('Number plate · TST 101'), findsOneWidget);
+        expect(find.text('AB 12'), findsOneWidget);
+        expect(find.text('Current'), findsOneWidget);
+        expect(find.text('Added AB 12'), findsOneWidget);
         expect(store.data.selectedCar!.odometerMiles, 3200);
         expect(store.data.cars[1].odometerMiles, 0);
+        expect(_plateField(tester).controller!.text, isEmpty);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+          isTrue,
+        );
 
-        await _openNumberPlateDialog(tester);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Choose a setting'), findsOneWidget);
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+        await _openPlatePage(tester);
         expect(_plateField(tester).controller!.text, isEmpty);
       },
     );
 
     testWidgets(
-      'invalid input and duplicate show the shared reason without saving',
+      'invalid input, duplicate and three-car limit show shared reasons without saving',
       (tester) async {
         _setView(tester);
         final store = _MemoryStore(_savedData());
         final before = store.data.toJson();
         await _pumpHome(tester, store);
 
-        await _openNumberPlateDialog(tester);
+        await _openPlatePage(tester);
         await tester.enterText(find.byType(TextField), 'ab-12');
         await tester.pump();
         expect(
-          _inDialog(find.text('Use only Latin letters, digits and one space')),
+          find.text('Use only Latin letters, digits and one space'),
           findsOneWidget,
         );
         await tester.tap(find.text('Add'));
         await tester.pumpAndSettle();
         expect(store.saveCalls, 0);
         expect(store.data.toJson(), before);
-        expect(find.byType(Dialog), findsOneWidget);
 
         await tester.enterText(find.byType(TextField), 'tst101');
         await tester.pump();
-        expect(
-          _inDialog(find.text('This plate is already added')),
-          findsOneWidget,
-        );
+        expect(find.text('This plate is already added'), findsOneWidget);
         await tester.tap(find.text('Add'));
         await tester.pumpAndSettle();
         expect(store.saveCalls, 0);
-        expect(store.data.toJson(), before);
 
         await tester.enterText(find.byType(TextField), 'a');
         await tester.pump();
         expect(
-          _inDialog(
-            find.text('Plate must be 2 to 7 characters, up to 8 with a space'),
-          ),
+          find.text('Plate must be 2 to 7 characters, up to 8 with a space'),
           findsOneWidget,
         );
-        await tester.tap(find.text('Cancel'));
+
+        final full = AppData.empty()
+            .addCar('AA 11')
+            .addCar('BB 22')
+            .addCar('CC 33');
+        final fullStore = _MemoryStore(full);
+        await _pumpHome(tester, fullStore);
+        await _openPlatePage(tester);
+        await tester.enterText(find.byType(TextField), 'dd 44');
+        await tester.pump();
+        expect(find.text('You can add up to 3 cars'), findsOneWidget);
+        await tester.tap(find.text('Add'));
         await tester.pumpAndSettle();
-        expect(find.byType(Dialog), findsNothing);
+        expect(fullStore.saveCalls, 0);
+        expect(fullStore.data.cars.length, 3);
       },
     );
 
-    testWidgets('three-car limit reports the visible reason without saving', (
-      tester,
-    ) async {
-      _setView(tester);
-      final full = AppData.empty()
-          .addCar('AA 11')
-          .addCar('BB 22')
-          .addCar('CC 33');
-      final store = _MemoryStore(full);
-      await _pumpHome(tester, store);
-
-      await _openNumberPlateDialog(tester);
-      await tester.enterText(find.byType(TextField), 'dd 44');
-      await tester.pump();
-      expect(_inDialog(find.text('You can add up to 3 cars')), findsOneWidget);
-      await tester.tap(find.text('Add'));
-      await tester.pumpAndSettle();
-      expect(store.saveCalls, 0);
-      expect(store.data.cars.length, 3);
-    });
-
     testWidgets(
-      'failed save keeps the dialog and input, shows safe message and recovers',
+      'failed save keeps the page and input, shows safe message and recovers',
       (tester) async {
         _setView(tester);
         final store = _MemoryStore(_savedData());
@@ -273,7 +267,7 @@ void main() {
           'Write failed',
           'C:\\secret\\data.json.tmp',
         );
-        await _openNumberPlateDialog(tester);
+        await _openPlatePage(tester);
         await tester.enterText(find.byType(TextField), 'new 34');
         await tester.pump();
         await tester.tap(find.text('Add'));
@@ -287,7 +281,7 @@ void main() {
         expect(find.textContaining('Write failed'), findsNothing);
         expect(store.saveCalls, 0);
         expect(store.data.toJson(), before);
-        expect(find.byType(Dialog), findsOneWidget);
+        expect(find.text('Number plate · TST 101'), findsOneWidget);
         expect(_plateField(tester).controller!.text, 'NEW 34');
 
         await tester.pump(const Duration(seconds: 5));
@@ -301,40 +295,31 @@ void main() {
           'TST 101',
           'NEW 34',
         ]);
-        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('NEW 34'), findsOneWidget);
+        expect(_plateField(tester).controller!.text, isEmpty);
       },
     );
 
-    testWidgets('Cancel, barrier dismiss and back change nothing', (
+    testWidgets('back arrow and system back return to the Settings dialog', (
       tester,
     ) async {
       _setView(tester);
-      final store = _MemoryStore(_savedData());
-      final before = store.data.toJson();
-      await _pumpHome(tester, store);
+      await _pumpHome(tester, _MemoryStore(_savedData()));
 
-      await _openNumberPlateDialog(tester);
-      await tester.enterText(find.byType(TextField), 'changed');
-      await tester.tap(find.text('Cancel'));
+      await _openPlatePage(tester);
+      expect(find.text('Number plate · TST 101'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(store.saveCalls, 0);
-      expect(store.data.toJson(), before);
-
-      await _openNumberPlateDialog(tester);
-      await tester.enterText(find.byType(TextField), 'changed');
-      await tester.tapAt(const Offset(4, 4));
+      expect(find.text('Choose a setting'), findsOneWidget);
+      expect(find.text('Number plate · TST 101'), findsNothing);
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
-      expect(store.saveCalls, 0);
-      expect(store.data.toJson(), before);
 
-      await _openNumberPlateDialog(tester);
-      await tester.enterText(find.byType(TextField), 'changed');
+      await _openPlatePage(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
-      expect(store.saveCalls, 0);
-      expect(store.data.toJson(), before);
+      expect(find.text('Choose a setting'), findsOneWidget);
+      expect(find.text('Number plate · TST 101'), findsNothing);
     });
 
     testWidgets(
@@ -368,9 +353,14 @@ void main() {
             }
 
             await _tapSettingsTile(tester, 'Number plate');
-            expect(_inDialog(find.text('Car registration')), findsOneWidget);
+            expect(find.byType(Dialog), findsNothing);
+            expect(find.text('Car registration'), findsOneWidget);
             expect(tester.takeException(), isNull);
-            await tester.tap(find.text('Cancel'));
+            await tester.tap(find.byType(BackButton));
+            await tester.pumpAndSettle();
+            expect(find.text('Choose a setting'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await tester.tap(find.text('Close'));
             await tester.pumpAndSettle();
             expect(find.byType(Dialog), findsNothing);
           }

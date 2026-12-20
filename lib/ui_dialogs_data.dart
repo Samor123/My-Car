@@ -5,8 +5,9 @@ const Color _premiumBg = Color(0xfff4f6fa);
 
 class _YourDataDialog extends StatelessWidget {
   final _PersistenceStatus status;
+  final String? plate;
 
-  const _YourDataDialog({required this.status});
+  const _YourDataDialog({required this.status, this.plate});
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +19,7 @@ class _YourDataDialog extends StatelessWidget {
     };
     return _PremiumDialogFrame(
       icon: Icons.folder_shared_rounded,
-      title: 'Your data',
+      title: _withPlate('Your data', plate),
       subtitle: 'Backup and restore',
       actions: SizedBox(
         width: double.infinity,

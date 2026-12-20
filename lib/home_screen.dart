@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,6 +45,10 @@ String _saveFailureMessage(Object error) {
   return 'Could not save your changes. Please try again.';
 }
 
+const String _staleCarMessage =
+    'This car changed in the meantime. Close this form and try again.';
+const String _missingCarMessage = 'That car is no longer available';
+
 class HomeScreen extends StatefulWidget {
   final DataStore? store;
   final Future<String?> Function()? importBackup;
@@ -56,11 +61,34 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   AppData _data = AppData.empty();
+  String? _optimisticSelected;
+  bool _platePageOpen = false;
+  int _switchRequest = 0;
   bool _loading = true;
   String? _loadError;
   _PersistenceStatus _persistence = _PersistenceStatus.loaded;
   bool _oilExpanded = false;
   bool _insExpanded = false;
+  double _homeScrollOffset = 0;
+  final ScrollController _homeScrollController = ScrollController();
+
+  void _rememberHomeScroll() {
+    if (_homeScrollController.hasClients) {
+      _homeScrollOffset = _homeScrollController.offset;
+    }
+  }
+
+  AppData get _visibleData {
+    final optimistic = _optimisticSelected;
+    if (optimistic == null || _data.carWithCanonical(optimistic) == null) {
+      return _data;
+    }
+    return AppData(
+      cars: _data.cars,
+      selected: optimistic,
+      dataRevision: _data.dataRevision,
+    );
+  }
 
   void _toggleOilExpanded() => setState(() => _oilExpanded = !_oilExpanded);
   void _toggleInsExpanded() => setState(() => _insExpanded = !_insExpanded);
@@ -69,12 +97,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _homeScrollController.addListener(_rememberHomeScroll);
     _load();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _homeScrollController.removeListener(_rememberHomeScroll);
+    _homeScrollController.dispose();
     super.dispose();
   }
 
@@ -96,6 +127,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _data = d;
+        _optimisticSelected = null;
+        _platePageOpen = false;
         _loadError = null;
         _persistence = _PersistenceStatus.loaded;
         _loading = false;
@@ -143,6 +176,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _data = next;
+        if (_optimisticSelected != null &&
+            next.selected == _optimisticSelected) {
+          _optimisticSelected = null;
+        }
         _loadError = null;
         _persistence = _PersistenceStatus.saved;
       });
@@ -164,17 +201,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showSettings() async {
     if (_loadError != null) return;
-    if (_data.selectedCar == null) return;
+    final visible = _visibleData;
+    final selectedCar = visible.selectedCar;
+    if (selectedCar == null) return;
     final action = await showDialog<_SettingsAction>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _SettingsDialog(
-        hasSelectedCar: _data.selectedCar != null,
+        selectedPlate: selectedCar.plate,
+        carCount: visible.cars.length,
       ),
     );
     if (action == null || !mounted) return;
     if (action == _SettingsAction.numberPlate) {
-      await _showNumberPlate();
+      if (_loadError != null) return;
+      setState(() => _platePageOpen = true);
     } else if (action == _SettingsAction.updateReading) {
       await _showUpdateReading();
     } else if (action == _SettingsAction.oilChange) {
@@ -188,171 +229,327 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _addPlate(String display) async {
+  Future<String?> _addPlate(String display) async {
     try {
       await _enqueueSave((current) => current.addCar(display));
-      return true;
+      return null;
     } catch (e) {
-      _snack(_saveFailureMessage(e), error: true);
-      return false;
+      return _saveFailureMessage(e);
     }
   }
 
-  Future<void> _showNumberPlate() async {
-    if (_loadError != null) return;
-    await showDialog<void>(
+  void _verifyCarEditTarget(AppData current, String canonical, int revision) {
+    if (current.carWithCanonical(canonical) == null) {
+      throw const FormatException(_missingCarMessage);
+    }
+    if (current.dataRevision != revision) {
+      throw const FormatException(_staleCarMessage);
+    }
+    if (current.cars.length > maxCars) {
+      throw FormatException(PlateIssue.maxCarsReached.message);
+    }
+    final seen = <String>{};
+    for (final car in current.cars) {
+      if (!seen.add(car.canonicalPlate)) {
+        throw FormatException(PlateIssue.duplicate.message);
+      }
+    }
+  }
+
+  Future<String?> _commitCarEdit({
+    required String canonical,
+    required int revision,
+    required CarData Function(CarData car) transform,
+  }) async {
+    try {
+      await _enqueueSave((current) {
+        _verifyCarEditTarget(current, canonical, revision);
+        return current.updateCar(canonical, transform);
+      });
+      return null;
+    } catch (e) {
+      return _saveFailureMessage(e);
+    }
+  }
+
+  Future<String?> _saveCorrectPlate(
+    String oldCanonical,
+    int revision,
+    String display,
+  ) async {
+    try {
+      await _enqueueSave((current) {
+        _verifyCarEditTarget(current, oldCanonical, revision);
+        final check = PlateNumber.checkInput(display);
+        if (!check.isValid) {
+          throw FormatException(check.issue!.message);
+        }
+        final newCanonical = check.canonical!;
+        if (newCanonical != oldCanonical &&
+            current.cars.any((car) => car.canonicalPlate == newCanonical)) {
+          throw FormatException(PlateIssue.duplicate.message);
+        }
+        return current.correctPlate(oldCanonical, display);
+      });
+      return null;
+    } catch (e) {
+      return _saveFailureMessage(e);
+    }
+  }
+
+  ({CarData? car, int revision}) _latestCarSnapshot(String canonical) {
+    return (car: _data.carWithCanonical(canonical), revision: _data.dataRevision);
+  }
+
+  Future<_PlateOpResult> _saveDeletePlate(
+    String canonical,
+    int revision,
+  ) async {
+    final visibleBefore = _visibleData;
+    final wasSelected = visibleBefore.selected == canonical;
+    final previousPlate = visibleBefore.carWithCanonical(canonical)?.plate;
+    try {
+      await _enqueueSave((current) {
+        _verifyCarEditTarget(current, canonical, revision);
+        return current.deleteCar(canonical);
+      });
+      if (mounted && wasSelected) {
+        final nextPlate = _data.selectedCar?.plate;
+        if (nextPlate != null) {
+          _announce('Current plate $nextPlate');
+        } else if (previousPlate != null) {
+          _announce('No cars left');
+        }
+      }
+      return const _PlateOpResult.ok();
+    } on FormatException catch (e) {
+      final message = e.message.toString();
+      return _PlateOpResult.failed(
+        _saveFailureMessage(e),
+        stale: message == _staleCarMessage,
+      );
+    } catch (e) {
+      return _PlateOpResult.failed(_saveFailureMessage(e));
+    }
+  }
+
+  void _announce(String message) {
+    if (!mounted) return;
+    final view = View.of(context);
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        view,
+        message,
+        TextDirection.ltr,
+      ).catchError((Object _) {}),
+    );
+  }
+
+  Future<void> _switchCar(String canonical) async {
+    if (!mounted) return;
+    final target = _data.carWithCanonical(canonical);
+    if (target == null) return;
+    if (_data.selected == canonical && _optimisticSelected == null) return;
+    final targetPlate = target.plate;
+    final request = ++_switchRequest;
+    setState(() => _optimisticSelected = canonical);
+    try {
+      await _enqueueSave((current) => current.selectCar(canonical));
+      if (!mounted || request != _switchRequest) return;
+      setState(() {
+        if (_optimisticSelected == canonical) _optimisticSelected = null;
+      });
+    } catch (_) {
+      if (!mounted || request != _switchRequest) return;
+      setState(() {
+        if (_optimisticSelected == canonical) _optimisticSelected = null;
+      });
+      final savedPlate = _data.selectedCar?.plate ?? '';
+      _snack(
+        'Could not switch to $targetPlate. Showing $savedPlate.',
+        error: true,
+      );
+    }
+  }
+
+  Future<void> _showCarChooser() async {
+    final visible = _visibleData;
+    if (visible.cars.length < 2) return;
+    final chosen = await showDialog<String>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _NumberPlateDialog(data: _data, onAdd: _addPlate),
+      builder: (_) => _CarChooserDialog(
+        cars: visible.cars,
+        selected: visible.selected,
+      ),
     );
+    if (chosen == null || !mounted) return;
+    if (_visibleData.selected == chosen) return;
+    await _switchCar(chosen);
+  }
+
+  Future<void> _selectFromPlatePage(String canonical) async {
+    if (!mounted) return;
+    final visible = _visibleData;
+    if (visible.carWithCanonical(canonical) == null) return;
+    final alreadySelected = visible.selected == canonical;
+    setState(() => _platePageOpen = false);
+    if (alreadySelected) return;
+    await _switchCar(canonical);
+  }
+
+  void _onFirstPlateAdded() {
+    if (!mounted) return;
+    if (_platePageOpen) {
+      setState(() => _platePageOpen = false);
+    }
+  }
+
+  Future<void> _backFromPlatePage() async {
+    if (!mounted) return;
+    if (_visibleData.cars.isEmpty) return;
+    setState(() => _platePageOpen = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_loadError != null || _data.selectedCar == null) return;
+      unawaited(_showSettings());
+    });
   }
 
   Future<void> _showUpdateReading() async {
     if (_loadError != null) return;
-    final car = _data.selectedCar;
+    final visible = _visibleData;
+    final car = visible.selectedCar;
     if (car == null) return;
-    final newOdo = await showDialog<int>(
+    final canonical = car.canonicalPlate;
+    final revision = _data.dataRevision;
+    await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _UpdateReadingDialog(data: car),
+      builder: (_) => _UpdateReadingDialog(
+        data: car,
+        plate: car.plate,
+        onSave: (newOdo) => _commitCarEdit(
+          canonical: canonical,
+          revision: revision,
+          transform: (c) {
+            final different = newOdo != c.odometerMiles;
+            final updated = different ? _today : c.odometerUpdated;
+            return c.copyWith(
+              odometerMiles: newOdo,
+              odometerUpdated: updated,
+            );
+          },
+        ),
+      ),
     );
-    if (newOdo == null || !mounted) return;
-    try {
-      await _enqueueSave((current) {
-        final currentCar = current.selectedCar;
-        if (currentCar == null) {
-          throw const FormatException('That car is no longer available');
-        }
-        final different = newOdo != currentCar.odometerMiles;
-        final updated = different ? _today : currentCar.odometerUpdated;
-        return current.updateCar(
-          currentCar.canonicalPlate,
-          (c) => c.copyWith(odometerMiles: newOdo, odometerUpdated: updated),
-        );
-      });
-    } catch (e) {
-      _snack(_saveFailureMessage(e), error: true);
-    }
   }
 
   Future<void> _showOilForm() async {
     if (_loadError != null) return;
-    final car = _data.selectedCar;
+    final visible = _visibleData;
+    final car = visible.selectedCar;
     if (car == null) return;
-    final result = await showDialog<_OilFormResult>(
+    final canonical = car.canonicalPlate;
+    final revision = _data.dataRevision;
+    await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (_) => _OilChangeDialog(
         currentOdometer: car.odometerMiles,
         today: _today,
         oil: car.oil,
-      ),
-    );
-    if (result == null || !mounted) return;
-    try {
-      await _enqueueSave((current) {
-        final currentCar = current.selectedCar;
-        if (currentCar == null) {
-          throw const FormatException('That car is no longer available');
-        }
-        return current.updateCar(
-          currentCar.canonicalPlate,
-          (c) => c.copyWith(
+        plate: car.plate,
+        onSave: (result) => _commitCarEdit(
+          canonical: canonical,
+          revision: revision,
+          transform: (c) => c.copyWith(
             oil: OilData(
               lastChangeDate: result.date,
               mileageAtChange: result.mileageAtChange,
             ),
           ),
-        );
-      });
-    } catch (e) {
-      _snack(_saveFailureMessage(e), error: true);
-    }
+        ),
+      ),
+    );
   }
 
   Future<void> _showInsuranceForm() async {
     if (_loadError != null) return;
-    final car = _data.selectedCar;
+    final visible = _visibleData;
+    final car = visible.selectedCar;
     if (car == null) return;
-    final result = await showDialog<_InsuranceFormResult>(
+    final canonical = car.canonicalPlate;
+    final revision = _data.dataRevision;
+    await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (_) => InsuranceSetupDialog(
         currentOdometer: car.odometerMiles,
         today: _today,
         insurance: car.insurance,
-      ),
-    );
-    if (result == null || !mounted) return;
-    try {
-      await _enqueueSave((current) {
-        final currentCar = current.selectedCar;
-        if (currentCar == null) {
-          throw const FormatException('That car is no longer available');
-        }
-        return current.updateCar(
-          currentCar.canonicalPlate,
-          (c) => c.copyWith(
+        plate: car.plate,
+        onSave: (allowanceMiles, periodStartMileage, periodStart, periodEnd) =>
+            _commitCarEdit(
+          canonical: canonical,
+          revision: revision,
+          transform: (c) => c.copyWith(
             insurance: InsuranceData(
-              allowanceMiles: result.allowanceMiles,
-              periodStartMileage: result.periodStartMileage,
-              periodStart: result.periodStart,
-              periodEnd: result.periodEnd,
+              allowanceMiles: allowanceMiles,
+              periodStartMileage: periodStartMileage,
+              periodStart: periodStart,
+              periodEnd: periodEnd,
             ),
           ),
-        );
-      });
-    } catch (e) {
-      _snack(_saveFailureMessage(e), error: true);
-    }
+        ),
+      ),
+    );
   }
 
   Future<void> _showRenewalForm() async {
     if (_loadError != null) return;
-    final car = _data.selectedCar;
+    final visible = _visibleData;
+    final car = visible.selectedCar;
     if (car == null) return;
-    final result = await showDialog<_RenewalDatesResult>(
+    final canonical = car.canonicalPlate;
+    final revision = _data.dataRevision;
+    await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _RenewalDatesDialog(
         today: _today,
         motRenewal: car.motRenewal,
         permitRenewal: car.permitRenewal,
+        plate: car.plate,
+        onSave: (result) => _commitCarEdit(
+          canonical: canonical,
+          revision: revision,
+          transform: (c) {
+            CarData newCar = c;
+            if (result.motRenewal == null) {
+              newCar = newCar.copyWith(clearMot: true);
+            } else {
+              newCar = newCar.copyWith(motRenewal: result.motRenewal);
+            }
+            if (result.permitRenewal == null) {
+              newCar = newCar.copyWith(clearPermit: true);
+            } else {
+              newCar = newCar.copyWith(permitRenewal: result.permitRenewal);
+            }
+            return newCar;
+          },
+        ),
       ),
     );
-    if (result == null || !mounted) return;
-    try {
-      await _enqueueSave((current) {
-        final currentCar = current.selectedCar;
-        if (currentCar == null) {
-          throw const FormatException('That car is no longer available');
-        }
-        return current.updateCar(currentCar.canonicalPlate, (c) {
-          CarData newCar = c;
-          if (result.motRenewal == null) {
-            newCar = newCar.copyWith(clearMot: true);
-          } else {
-            newCar = newCar.copyWith(motRenewal: result.motRenewal);
-          }
-          if (result.permitRenewal == null) {
-            newCar = newCar.copyWith(clearPermit: true);
-          } else {
-            newCar = newCar.copyWith(permitRenewal: result.permitRenewal);
-          }
-          return newCar;
-        });
-      });
-    } catch (e) {
-      _snack(_saveFailureMessage(e), error: true);
-    }
   }
 
   Future<void> _showYourData() async {
     if (_loadError != null) return;
+    final plate = _visibleData.selectedCar?.plate;
     final action = await showDialog<_DataAction>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _YourDataDialog(status: _persistence),
+      builder: (_) => _YourDataDialog(status: _persistence, plate: plate),
     );
     if (action == null || !mounted) return;
     if (action == _DataAction.export) {
@@ -448,7 +645,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           (current) => current.restoreFromBackup(backup!),
           allowWhileLoadError: true,
         );
-        if (mounted) _snack('Restored');
+        if (mounted) {
+          setState(() {
+            _optimisticSelected = null;
+            if (_platePageOpen && _data.cars.isNotEmpty) {
+              _platePageOpen = false;
+            }
+          });
+          _snack('Restored');
+        }
       } catch (_) {
         if (mounted) {
           _snack(
@@ -469,12 +674,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final today = _today;
-    final data = _data.selectedCar;
-    if (_loadError == null && data == null) {
-      return _ForcedPlatePage(
-        data: _data,
-        onAdd: _addPlate,
-        onRestore: _restoreBackup,
+    final visible = _visibleData;
+    final data = visible.selectedCar;
+    if (_loadError == null && (_platePageOpen || data == null)) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          if (_visibleData.cars.isNotEmpty) {
+            unawaited(_backFromPlatePage());
+          }
+        },
+        child: _PlatePage(
+          data: visible,
+          showBack: _platePageOpen && visible.cars.isNotEmpty,
+          onAdd: _addPlate,
+          onRestore: _restoreBackup,
+          onCorrect: _saveCorrectPlate,
+          onDelete: _saveDeletePlate,
+          latestCar: _latestCarSnapshot,
+          onSelect: _selectFromPlatePage,
+          onBack: _backFromPlatePage,
+          onFirstPlateAdded: _onFirstPlateAdded,
+        ),
       );
     }
     return Scaffold(
@@ -534,19 +756,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: _loadError != null
             ? _loadErrorView(_loadError!)
-            : _homeBody(data!, today),
+            : _homeBody(visible, today),
       ),
     );
   }
 
-  Widget _homeBody(CarData data, DateTime today) {
+  Widget _homeBody(AppData visibleData, DateTime today) {
+    final data = visibleData.selectedCar!;
+    final canSwitch = visibleData.cars.length > 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_homeScrollController.hasClients) return;
+      final position = _homeScrollController.position;
+      final target = _homeScrollOffset
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble();
+      if ((position.pixels - target).abs() > 0.5) {
+        _homeScrollController.jumpTo(target);
+      }
+    });
     return SingleChildScrollView(
+      controller: _homeScrollController,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 4),
-          _odometerPanel(data, today),
+          _odometerPanel(
+            data,
+            today,
+            canSwitchPlate: canSwitch,
+            onPlateTap: canSwitch ? _showCarChooser : null,
+          ),
           const SizedBox(height: 20),
           _oilCard(data, today),
           const SizedBox(height: 12),

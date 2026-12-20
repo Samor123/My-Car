@@ -161,12 +161,18 @@ void main() {
           expect(find.text('Choose a setting'), findsNothing);
 
           await _openSettingsTile(tester, 'Number plate');
+          expect(find.byType(Dialog), findsNothing);
           expect(find.text('Car registration'), findsOneWidget);
+          expect(find.text('Number plate · TST 101'), findsOneWidget);
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Cancel'));
+          await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
           expect(find.text('Car registration'), findsNothing);
+          expect(find.text('Choose a setting'), findsOneWidget);
           expect(tester.takeException(), isNull);
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+          expect(find.text('Choose a setting'), findsNothing);
 
           await _openSettings(tester);
           await _tapVisible(tester, find.text('Update reading'));
