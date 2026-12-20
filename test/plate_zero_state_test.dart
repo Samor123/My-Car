@@ -53,7 +53,7 @@ Map<String, dynamic> _backupWithCar({String plate = 'BCK 123'}) =>
     <String, dynamic>{
       'schemaVersion': 2,
       'type': 'backup',
-      'exportedAt': '2026-04-10',
+      'exportedAt': '2026-04-10T10:00:00.000Z',
       'selected': PlateNumber.canonicalOf(PlateNumber.normalize(plate)),
       'cars': <dynamic>[
         <String, dynamic>{
@@ -70,7 +70,7 @@ Map<String, dynamic> _backupWithCar({String plate = 'BCK 123'}) =>
 Map<String, dynamic> _zeroBackup() => <String, dynamic>{
   'schemaVersion': 2,
   'type': 'backup',
-  'exportedAt': '2026-04-10',
+  'exportedAt': '2026-04-10T10:00:00.000Z',
   'selected': null,
   'cars': <dynamic>[],
 };

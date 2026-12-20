@@ -43,7 +43,7 @@ AppData _savedData({int odometer = 2300}) => AppData.single(
 Map<String, dynamic> _backupPayload() => <String, dynamic>{
   'schemaVersion': 2,
   'type': 'backup',
-  'exportedAt': '2026-03-09',
+  'exportedAt': '2026-03-09T10:00:00.000Z',
   'selected': 'TST101',
   'cars': <dynamic>[
     <String, dynamic>{

@@ -55,7 +55,7 @@ AppData currentData({
 Map<String, dynamic> backupJson({
   int odometer = 5000,
   int schemaVersion = 2,
-  String exportedAt = '2026-03-09',
+  String exportedAt = '2026-03-09T10:00:00.000Z',
   bool oil = true,
   bool insurance = true,
   int oilMileage = 4200,
@@ -132,17 +132,37 @@ void main() {
   testWidgets(
     'restore preview formats export date and shows both figure sets',
     (tester) async {
-      final store = _FakeStore(currentData());
-      await pumpHome(tester, store, () async => jsonEncode(backupJson()));
+      final store = _FakeStore(currentData(plate: 'CUR 123'));
+      await pumpHome(
+        tester,
+        store,
+        () async => jsonEncode(backupJson(plate: 'CUR 123')),
+      );
 
       await openRestore(tester);
 
       expect(find.text('Export date: 09/03/2026'), findsOneWidget);
       expect(find.textContaining('2026-03-09'), findsNothing);
+      expect(
+        find.text('Restore will replace all current data.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Current cars: 1 · Backup cars: 1'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Selected plate after restore: CUR 123'),
+        findsOneWidget,
+      );
+      expect(find.text('Current'), findsOneWidget);
       expect(find.text('5,000 → 4,321'), findsOneWidget);
+      expect(find.text('09/03/2026 → 01/03/2026'), findsOneWidget);
+      expect(find.text('01/02/2026 → 15/01/2026'), findsOneWidget);
       expect(find.text('4,200 → 4,179'), findsOneWidget);
       expect(find.text('8,100 → 6,679'), findsOneWidget);
-      expect(find.text('BCK 123 → CUR 123'), findsOneWidget);
+      expect(find.text('Not set → Not set'), findsOneWidget);
+      expect(find.text('01/01/2027 → Not set'), findsOneWidget);
 
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -153,8 +173,11 @@ void main() {
   testWidgets(
     'restore preview shows Not set for absent oil or insurance records',
     (tester) async {
-      final store = _FakeStore(currentData(oil: false, insurance: true));
+      final store = _FakeStore(
+        currentData(plate: 'CUR 123', oil: false, insurance: true),
+      );
       final backup = backupJson(
+        plate: 'CUR 123',
         odometer: 250,
         oil: true,
         oilMileage: 200,
@@ -212,7 +235,12 @@ void main() {
 
       await openRestore(tester);
 
-      expect(find.text('Unsupported schema version 3'), findsOneWidget);
+      expect(
+        find.text(
+          'This backup was created by a newer version of My Car and cannot be restored.',
+        ),
+        findsOneWidget,
+      );
       expect(calls, 1);
       expect(store.saveCalls, 0);
       expect(store.data.toJson(), before);
@@ -284,8 +312,15 @@ void main() {
 
       await openRestore(tester);
 
-      expect(find.text('Number plate'), findsOneWidget);
-      expect(find.text('AB 12 → OLD 34'), findsOneWidget);
+      expect(
+        find.text('Selected plate after restore: AB 12'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Selected plate changes from OLD 34 to AB 12.'),
+        findsOneWidget,
+      );
+      expect(find.text('AB 12'), findsOneWidget);
       expect(store.saveCalls, 0);
 
       await tester.tap(find.text('Restore'));
@@ -311,8 +346,17 @@ void main() {
 
       await openRestore(tester);
 
-      expect(find.text('Number plate'), findsOneWidget);
-      expect(find.text('Not set → OLD 34'), findsOneWidget);
+      expect(find.text('Selected plate after restore: None'), findsOneWidget);
+      expect(
+        find.text(
+          'Warning: this backup contains no cars. Restoring it will erase all current data.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Current cars: 1 · Backup cars: 0'),
+        findsOneWidget,
+      );
       expect(store.saveCalls, 0);
 
       await tester.tap(find.text('Restore'));
@@ -347,7 +391,13 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('Not set → Not set'), findsOneWidget);
+    expect(
+      find.text(
+        'Warning: this backup contains no cars. Restoring it will erase all current data.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Selected plate after restore: None'), findsOneWidget);
   });
 
   testWidgets('picker cancellation stays Restore cancelled', (tester) async {

@@ -726,10 +726,47 @@ class AppData {
 /// A backup file: same ordered cars and selection, type `"backup"` and
 /// `exportedAt` instead of `dataRevision`.
 class BackupData {
+  static const String oldFormatMessage =
+      'This backup is in an old format and cannot be restored.';
+  static const String futureFormatMessage =
+      'This backup was created by a newer version of My Car and cannot be restored.';
+
   final AppData data;
   final String exportedAt;
 
-  const BackupData({required this.data, required this.exportedAt});
+  BackupData._(this.data, this.exportedAt);
+
+  factory BackupData({
+    required AppData data,
+    required String exportedAt,
+    DateTime? now,
+  }) {
+    final canonical = AppData.fromLiveJson(data.toJson());
+    final timestamp = _normalizeBackupExportedAt(exportedAt, now: now);
+    return BackupData._(canonical, timestamp);
+  }
+
+  /// Formats an instant as the canonical UTC export timestamp.
+  static String formatExportedAt(DateTime instant) {
+    final u = instant.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String three(int n) => n.toString().padLeft(3, '0');
+    final year = u.year.toString().padLeft(4, '0');
+    return '$year-${two(u.month)}-${two(u.day)}T'
+        '${two(u.hour)}:${two(u.minute)}:${two(u.second)}.'
+        '${three(u.millisecond)}Z';
+  }
+
+  /// UTC filename with milliseconds so backups never collide within a second.
+  static String fileNameFor(DateTime instant) {
+    final u = instant.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String three(int n) => n.toString().padLeft(3, '0');
+    final year = u.year.toString().padLeft(4, '0');
+    return 'mycar-backup-$year${two(u.month)}${two(u.day)}-'
+        '${two(u.hour)}${two(u.minute)}${two(u.second)}.'
+        '${three(u.millisecond)}Z.json';
+  }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schemaVersion': AppData.knownSchemaVersion,
@@ -739,8 +776,23 @@ class BackupData {
     'cars': <Map<String, dynamic>>[for (final car in data.cars) car.toJson()],
   };
 
-  static BackupData fromJson(Object? raw) {
+  static BackupData fromJson(Object? raw, {DateTime? now}) {
     final m = _requireObject(raw, 'Backup');
+    if (m.containsKey('schemaVersion')) {
+      final sv = _parseStrictInt(m['schemaVersion'], 'schemaVersion');
+      if (sv == 1) {
+        throw const FormatException(oldFormatMessage);
+      }
+      if (sv > AppData.knownSchemaVersion) {
+        throw const FormatException(futureFormatMessage);
+      }
+      if (sv != AppData.knownSchemaVersion) {
+        throw FormatException('Unsupported backup schema version $sv');
+      }
+    }
+    if (m.containsKey('type') && m['type'] != AppData.backupType) {
+      throw const FormatException('This file is not a My Car backup');
+    }
     _requireExactKeys(m, const {
       'schemaVersion',
       'type',
@@ -748,14 +800,7 @@ class BackupData {
       'selected',
       'cars',
     }, 'Backup');
-    final sv = _parseStrictInt(m['schemaVersion'], 'schemaVersion');
-    if (sv != AppData.knownSchemaVersion) {
-      throw FormatException('Unsupported schema version $sv');
-    }
-    if (m['type'] != AppData.backupType) {
-      throw const FormatException('Backup file has the wrong type');
-    }
-    final exported = _parseIsoDate(m['exportedAt'], 'exportedAt');
+    final exported = _normalizeBackupExportedAt(m['exportedAt'], now: now);
     final parsed = _parseCarsAndSelected(m);
     final data = AppData(
       cars: parsed.cars,
@@ -763,8 +808,192 @@ class BackupData {
       dataRevision: 0,
     );
     data.validateInvariants();
-    return BackupData(data: data, exportedAt: _iso(exported));
+    final canonical = AppData.fromLiveJson(data.toJson());
+    return BackupData._(canonical, exported);
   }
+}
+
+final RegExp _backupExportedAtPattern = RegExp(
+  r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$',
+);
+
+String _normalizeBackupExportedAt(Object? raw, {DateTime? now}) {
+  if (raw is! String) {
+    throw const FormatException('The backup export date is invalid.');
+  }
+  final match = _backupExportedAtPattern.firstMatch(raw);
+  if (match == null) {
+    throw const FormatException(
+      'The backup export date must be a date and time with a time zone.',
+    );
+  }
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final hour = int.parse(match.group(4)!);
+  final minute = int.parse(match.group(5)!);
+  final second = int.parse(match.group(6)!);
+  final millis = match.group(7) == null
+      ? 0
+      : int.parse(match.group(7)!.padRight(3, '0'));
+  final zone = match.group(8)!;
+  if (year < 1 ||
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > 31 ||
+      hour > 23 ||
+      minute > 59 ||
+      second > 59) {
+    throw const FormatException(
+      'The backup export date is not a valid date and time.',
+    );
+  }
+  final base = DateTime.utc(year, month, day, hour, minute, second, millis);
+  if (base.year != year ||
+      base.month != month ||
+      base.day != day ||
+      base.hour != hour ||
+      base.minute != minute ||
+      base.second != second) {
+    throw const FormatException(
+      'The backup export date is not a valid date and time.',
+    );
+  }
+  var offsetMinutes = 0;
+  if (zone != 'Z') {
+    final sign = zone[0] == '+' ? 1 : -1;
+    final offsetHours = int.parse(zone.substring(1, 3));
+    final offsetMins = int.parse(zone.substring(4, 6));
+    if (offsetHours > 23 || offsetMins > 59) {
+      throw const FormatException('The backup export date has an invalid time zone.');
+    }
+    offsetMinutes = sign * (offsetHours * 60 + offsetMins);
+  }
+  final utc = base.subtract(Duration(minutes: offsetMinutes));
+  final reference = (now ?? DateTime.now()).toUtc();
+  if (utc.isAfter(reference)) {
+    throw const FormatException('The backup export date is in the future.');
+  }
+  return BackupData.formatExportedAt(utc);
+}
+
+/// One regression warning from the written restore direction table.
+enum RestoreWarningKind {
+  odometerLower,
+  oilMileageLower,
+  oilDateEarlier,
+  oilRemoved,
+  insuranceAllowanceLower,
+  insuranceStartMileageLower,
+  insuranceStartLater,
+  insuranceEndEarlier,
+  insuranceRemoved,
+  motEarlier,
+  motRemoved,
+  permitEarlier,
+  permitRemoved,
+}
+
+class RestoreWarning {
+  final String canonical;
+  final String plate;
+  final RestoreWarningKind kind;
+
+  const RestoreWarning(this.canonical, this.plate, this.kind);
+
+  String get message => switch (kind) {
+    RestoreWarningKind.odometerLower =>
+      '$plate: backup odometer is lower than current.',
+    RestoreWarningKind.oilMileageLower =>
+      '$plate: backup oil mileage at change is lower than current.',
+    RestoreWarningKind.oilDateEarlier =>
+      '$plate: backup oil last-change date is earlier than current.',
+    RestoreWarningKind.oilRemoved =>
+      '$plate: backup removes the current oil record.',
+    RestoreWarningKind.insuranceAllowanceLower =>
+      '$plate: backup insurance allowance is lower than current.',
+    RestoreWarningKind.insuranceStartMileageLower =>
+      '$plate: backup insurance start mileage is lower than current.',
+    RestoreWarningKind.insuranceStartLater =>
+      '$plate: backup insurance period start date is later than current.',
+    RestoreWarningKind.insuranceEndEarlier =>
+      '$plate: backup insurance period end date is earlier than current.',
+    RestoreWarningKind.insuranceRemoved =>
+      '$plate: backup removes the current insurance record.',
+    RestoreWarningKind.motEarlier =>
+      '$plate: backup MOT renewal date is earlier than current.',
+    RestoreWarningKind.motRemoved =>
+      '$plate: backup removes the current MOT renewal date.',
+    RestoreWarningKind.permitEarlier =>
+      '$plate: backup Permit renewal date is earlier than current.',
+    RestoreWarningKind.permitRemoved =>
+      '$plate: backup removes the current Permit renewal date.',
+  };
+}
+
+/// Single written direction table for restore regression warnings.
+List<RestoreWarning> restoreRegressionWarnings(
+  BackupData backup,
+  AppData current,
+) {
+  final warnings = <RestoreWarning>[];
+  void add(CarData car, RestoreWarningKind kind) {
+    warnings.add(RestoreWarning(car.canonicalPlate, car.plate, kind));
+  }
+
+  for (final b in backup.data.cars) {
+    final c = current.carWithCanonical(b.canonicalPlate);
+    if (c == null) continue;
+    if (b.odometerMiles < c.odometerMiles) {
+      add(b, RestoreWarningKind.odometerLower);
+    }
+    final bo = b.oil;
+    final co = c.oil;
+    if (bo != null && co != null) {
+      if (bo.mileageAtChange < co.mileageAtChange) {
+        add(b, RestoreWarningKind.oilMileageLower);
+      }
+      if (dayNumber(bo.lastChangeDate) < dayNumber(co.lastChangeDate)) {
+        add(b, RestoreWarningKind.oilDateEarlier);
+      }
+    } else if (bo == null && co != null) {
+      add(b, RestoreWarningKind.oilRemoved);
+    }
+    final bi = b.insurance;
+    final ci = c.insurance;
+    if (bi != null && ci != null) {
+      if (bi.allowanceMiles < ci.allowanceMiles) {
+        add(b, RestoreWarningKind.insuranceAllowanceLower);
+      }
+      if (bi.periodStartMileage < ci.periodStartMileage) {
+        add(b, RestoreWarningKind.insuranceStartMileageLower);
+      }
+      if (dayNumber(bi.periodStart) > dayNumber(ci.periodStart)) {
+        add(b, RestoreWarningKind.insuranceStartLater);
+      }
+      if (dayNumber(bi.periodEnd) < dayNumber(ci.periodEnd)) {
+        add(b, RestoreWarningKind.insuranceEndEarlier);
+      }
+    } else if (bi == null && ci != null) {
+      add(b, RestoreWarningKind.insuranceRemoved);
+    }
+    final bm = b.motRenewal;
+    final cm = c.motRenewal;
+    if (bm == null) {
+      if (cm != null) add(b, RestoreWarningKind.motRemoved);
+    } else if (cm != null && dayNumber(bm) < dayNumber(cm)) {
+      add(b, RestoreWarningKind.motEarlier);
+    }
+    final bp = b.permitRenewal;
+    final cp = c.permitRenewal;
+    if (bp == null) {
+      if (cp != null) add(b, RestoreWarningKind.permitRemoved);
+    } else if (cp != null && dayNumber(bp) < dayNumber(cp)) {
+      add(b, RestoreWarningKind.permitEarlier);
+    }
+  }
+  return warnings;
 }
 
 // ---------- storage ----------

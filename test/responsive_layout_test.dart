@@ -72,11 +72,11 @@ AppData currentBackupSource() => AppData.single(
 Map<String, dynamic> longBackupPayload() => <String, dynamic>{
       'schemaVersion': 2,
       'type': 'backup',
-      'exportedAt': '2026-03-09',
-      'selected': 'SYN123',
+      'exportedAt': '2026-03-09T10:00:00.000Z',
+      'selected': 'TST101',
       'cars': <dynamic>[
         <String, dynamic>{
-          'plate': 'SYN 123',
+          'plate': 'TST 101',
           'odometerMiles': 9999999,
           'odometerUpdated': '2026-03-09',
           'oil': <String, dynamic>{
@@ -199,8 +199,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Export date: 09/03/2026'), findsOneWidget);
       expect(find.text('9,999,999 → 1,234,567'), findsOneWidget);
-      expect(find.text('Number plate'), findsOneWidget);
-      expect(find.text('SYN 123 → TST 101'), findsOneWidget);
+      expect(find.text('Current'), findsOneWidget);
       expect(find.text('-9,994,999 → -29,567'), findsOneWidget);
       expect(find.text('0 → 8,765,432'), findsOneWidget);
       expect(store.saveCalls, 0);

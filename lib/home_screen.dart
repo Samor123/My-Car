@@ -49,6 +49,10 @@ const String _staleCarMessage =
     'This car changed in the meantime. Close this form and try again.';
 const String _missingCarMessage = 'That car is no longer available';
 
+class _RestoreStaleException implements Exception {
+  const _RestoreStaleException();
+}
+
 class HomeScreen extends StatefulWidget {
   final DataStore? store;
   final Future<String?> Function()? importBackup;
@@ -591,11 +595,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (_loadError != null) {
           throw StateError('Saved data could not be loaded');
         }
-        final iso = todayIso();
-        final exportData = BackupData(data: _data, exportedAt: iso);
+        final now = DateTime.now().toUtc();
+        final exportData = BackupData(
+          data: _data,
+          exportedAt: BackupData.formatExportedAt(now),
+        );
         final json = exportData.toJson();
         final encoded = _encodeJson(json);
-        final name = 'mycar-backup-$iso.json';
+        ensureBackupPayloadWithinLimit(encoded);
+        final name = BackupData.fileNameFor(now);
         return (widget.exportBackup ?? exportDataFile)(encoded, name);
       });
       if (!mounted) return;
@@ -615,6 +623,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // ignore: avoid_dynamic_calls
     return _jsonEncode(m);
   }
+
+  String _restoreFingerprint(AppData data) =>
+      '${_loadError != null ? 'error' : 'ok'}:${jsonEncode(data.toJson())}';
 
   Future<void> _restoreBackup() async {
     while (true) {
@@ -661,36 +672,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (tryAgain == true) continue;
         return;
       }
-      final confirm = await showDialog<bool>(
-        context: context,
-        barrierColor: Colors.black.withValues(alpha: 0.45),
-        builder: (_) => _RestorePreviewDialog(backup: backup!, current: _data),
-      );
-      if (!mounted) return;
-      if (confirm != true) return;
-      try {
-        await _enqueueSave(
-          (current) => current.restoreFromBackup(backup!),
-          allowWhileLoadError: true,
+      final validBackup = backup;
+      var showPreview = true;
+      while (showPreview) {
+        showPreview = false;
+        if (!mounted) return;
+        final snapshot = _restoreFingerprint(_data);
+        final previewCurrent = _loadError == null ? _data : null;
+        final confirm = await showDialog<bool>(
+          context: context,
+          barrierColor: Colors.black.withValues(alpha: 0.45),
+          builder: (_) => _RestorePreviewDialog(
+            backup: validBackup,
+            current: previewCurrent,
+          ),
         );
-        if (mounted) {
-          setState(() {
-            _optimisticSelected = null;
-            if (_platePageOpen && _data.cars.isNotEmpty) {
-              _platePageOpen = false;
-            }
-          });
-          _snack('Restored');
-        }
-      } catch (_) {
-        if (mounted) {
-          _snack(
-            'Could not restore the backup. Nothing was changed. Please try again.',
-            error: true,
+        if (!mounted) return;
+        if (confirm != true) return;
+        try {
+          await _enqueueSave(
+            (current) {
+              if (_restoreFingerprint(current) != snapshot) {
+                throw const _RestoreStaleException();
+              }
+              return current.restoreFromBackup(validBackup);
+            },
+            allowWhileLoadError: true,
           );
+        } on _RestoreStaleException {
+          if (!mounted) return;
+          showPreview = true;
+          continue;
+        } catch (e) {
+          if (!mounted) return;
+          final message = e is FormatException
+              ? _saveFailureMessage(e)
+              : 'Could not restore the backup. Nothing was changed. Please try again.';
+          _snack(message, error: true);
+          return;
         }
+        if (!mounted) return;
+        setState(() {
+          _optimisticSelected = null;
+          if (_platePageOpen && _data.cars.isNotEmpty) {
+            _platePageOpen = false;
+          }
+        });
+        _snack('Restored');
+        return;
       }
-      return;
     }
   }
 

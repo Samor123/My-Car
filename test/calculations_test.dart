@@ -69,7 +69,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 3,
         'type': 'backup',
-        'exportedAt': '2026-12-17',
+        'exportedAt': '2026-12-17T10:00:00.000Z',
         'selected': null,
         'cars': <dynamic>[],
       }),
@@ -79,7 +79,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 2,
         'type': 'backup',
-        'exportedAt': '2026-12-17',
+        'exportedAt': '2026-12-17T10:00:00.000Z',
         'selected': 'TST101',
         'cars': <dynamic>[
           <String, dynamic>{
@@ -103,7 +103,7 @@ void main() {
     final data = BackupData.fromJson(<String, dynamic>{
       'schemaVersion': 2,
       'type': 'backup',
-      'exportedAt': '2026-12-17',
+      'exportedAt': '2026-12-17T10:00:00.000Z',
       'selected': 'TST101',
       'cars': <dynamic>[
         <String, dynamic>{
@@ -137,7 +137,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 2,
         'type': 'backup',
-        'exportedAt': '2026-12-17',
+        'exportedAt': '2026-12-17T10:00:00.000Z',
         'selected': null,
         'cars': <dynamic>[],
         'extraField': 999,

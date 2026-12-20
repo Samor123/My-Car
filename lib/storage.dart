@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -5,6 +6,19 @@ import 'package:flutter/services.dart';
 import 'data.dart';
 
 const MethodChannel _storageChannel = MethodChannel('mycar/storage');
+
+const int maxBackupFileBytes = 1024 * 1024;
+
+class BackupTooLargeException implements Exception {
+  const BackupTooLargeException();
+}
+
+/// Refuses a backup payload larger than the shared 1 MiB bridge limit.
+void ensureBackupPayloadWithinLimit(String json) {
+  if (utf8.encode(json).length > maxBackupFileBytes) {
+    throw const BackupTooLargeException();
+  }
+}
 
 Future<Directory> appDataDir() async {
   if (Platform.isAndroid) {
@@ -66,11 +80,21 @@ Future<String?> importDataFile() async {
 
 /// Maps backup bridge failures to short, user-safe messages.
 String backupFailureMessage(Object error, {required bool exporting}) {
+  if (error is BackupTooLargeException) {
+    return exporting
+        ? 'The backup is too large to save. The maximum size is 1 MiB.'
+        : 'The backup file is too large. The maximum size is 1 MiB. Nothing was changed.';
+  }
   if (error is PlatformException) {
     if (error.code == 'FILE_TOO_LARGE') {
       return exporting
           ? 'The backup is too large to save. The maximum size is 1 MiB.'
           : 'The backup file is too large. The maximum size is 1 MiB. Nothing was changed.';
+    }
+    if (error.code == 'INVALID_UTF8') {
+      return exporting
+          ? 'Could not save the backup. Please try again.'
+          : 'The backup file is not valid UTF-8. Nothing was changed. Please try again.';
     }
     if (error.code == 'IO_ERROR') {
       return exporting

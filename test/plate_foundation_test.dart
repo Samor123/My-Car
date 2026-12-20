@@ -479,7 +479,7 @@ void main() {
       );
       final backup = BackupData(
         data: AppData.empty().addCar('AB 12'),
-        exportedAt: '2026-04-10',
+        exportedAt: '2026-04-10T10:00:00.000Z',
       );
       expect(
         () => AppData.fromLiveJson(backup.toJson()),
@@ -836,7 +836,10 @@ void main() {
             ),
           )
           .selectCar('XY987');
-      final backup = BackupData(data: app, exportedAt: '2026-04-10');
+      final backup = BackupData(
+        data: app,
+        exportedAt: '2026-04-10T10:00:00.000Z',
+      );
       final json = backup.toJson();
       expect(json.keys.toSet(), <String>{
         'schemaVersion',
@@ -847,12 +850,12 @@ void main() {
       });
       expect(json['schemaVersion'], 2);
       expect(json['type'], 'backup');
-      expect(json['exportedAt'], '2026-04-10');
+      expect(json['exportedAt'], '2026-04-10T10:00:00.000Z');
       expect(json['selected'], 'XY987');
       expect(json.containsKey('dataRevision'), isFalse);
 
       final decoded = BackupData.fromJson(jsonDecode(jsonEncode(json)));
-      expect(decoded.exportedAt, '2026-04-10');
+      expect(decoded.exportedAt, '2026-04-10T10:00:00.000Z');
       expect(decoded.data.selected, app.selected);
       expect(decoded.data.dataRevision, 0);
       expect(
@@ -874,7 +877,7 @@ void main() {
     test('backup rejects wrong type, bad exportedAt, old/future schema and invalid cars', () {
       final backup = BackupData(
         data: AppData.empty().addCar('AB 12'),
-        exportedAt: '2026-04-10',
+        exportedAt: '2026-04-10T10:00:00.000Z',
       ).toJson();
 
       expect(
@@ -930,7 +933,7 @@ void main() {
     test('zero-car backup is valid and restores forced zero', () {
       final backup = BackupData(
         data: AppData.empty(),
-        exportedAt: '2026-04-10',
+        exportedAt: '2026-04-10T10:00:00.000Z',
       );
       final parsed = BackupData.fromJson(
         jsonDecode(jsonEncode(backup.toJson())),

@@ -47,7 +47,7 @@ Map<String, dynamic> _backupJson({
   return <String, dynamic>{
     'schemaVersion': 2,
     'type': 'backup',
-    'exportedAt': '2026-05-05',
+    'exportedAt': '2026-05-05T10:00:00.000Z',
     'selected': PlateNumber.canonicalOf(normalized),
     'cars': <dynamic>[
       _carJson(plate: normalized, odometer: odometer, updated: '2026-05-04'),

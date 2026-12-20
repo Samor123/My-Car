@@ -11,6 +11,10 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -164,10 +168,16 @@ class MainActivity : FlutterActivity() {
                     val stream = contentResolver.openInputStream(uri)
                         ?: throw IOException("Input stream unavailable")
                     val bytes = stream.use { readUpTo(it, maxBackupBytes) }
-                    content = String(bytes, Charsets.UTF_8)
+                    val decoder = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    content = decoder.decode(ByteBuffer.wrap(bytes)).toString()
                 } catch (e: FileTooLargeException) {
                     failureCode = "FILE_TOO_LARGE"
                     failureMessage = "The backup file is larger than the 1 MiB limit."
+                } catch (e: CharacterCodingException) {
+                    failureCode = "INVALID_UTF8"
+                    failureMessage = "The backup file is not valid UTF-8."
                 } catch (e: Exception) {
                     failureCode = "IO_ERROR"
                     failureMessage = "Could not read the backup file."
