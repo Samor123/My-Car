@@ -145,7 +145,7 @@ Widget _odometerInfo({
   required double plateLift,
   required double plateRightShift,
 }) {
-  final plate = data.plateNumber;
+  final plate = data.plate;
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
@@ -178,12 +178,10 @@ Widget _odometerInfo({
           SizedBox(
             width: plateWidth,
             height: plateHeight,
-            child: plate == null
-                ? const SizedBox.expand()
-                : Transform.translate(
-                    offset: Offset(plateRightShift, -plateLift),
-                    child: _odometerPlate(plate, plateHeight),
-                  ),
+            child: Transform.translate(
+              offset: Offset(plateRightShift, -plateLift),
+              child: _odometerPlate(plate, plateHeight),
+            ),
           ),
         ],
       ),

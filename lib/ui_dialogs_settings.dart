@@ -159,7 +159,9 @@ class _SettingsTile extends StatelessWidget {
 }
 
 class _SettingsDialog extends StatelessWidget {
-  const _SettingsDialog();
+  final bool hasSelectedCar;
+
+  const _SettingsDialog({this.hasSelectedCar = true});
 
   @override
   Widget build(BuildContext context) {
@@ -190,42 +192,44 @@ class _SettingsDialog extends StatelessWidget {
             subtitle: 'Add or change the car plate number',
             onTap: () => Navigator.pop(context, _SettingsAction.numberPlate),
           ),
-          const SizedBox(height: 12),
-          _SettingsTile(
-            icon: Icons.speed_rounded,
-            iconColor: _premiumBlue,
-            iconBg: const Color(0xffe8f0fe),
-            title: 'Update reading',
-            subtitle: 'Change the current odometer',
-            onTap: () => Navigator.pop(context, _SettingsAction.updateReading),
-          ),
-          const SizedBox(height: 12),
-          _SettingsTile(
-            icon: Icons.water_drop_outlined,
-            iconColor: _oilDeep,
-            iconBg: _oilFill,
-            title: 'Oil change',
-            subtitle: 'Change the oil-change date and mileage',
-            onTap: () => Navigator.pop(context, _SettingsAction.oilChange),
-          ),
-          const SizedBox(height: 12),
-          _SettingsTile(
-            icon: Icons.verified_user_outlined,
-            iconColor: _insDeep,
-            iconBg: _insFill,
-            title: 'Insurance allowance',
-            subtitle: 'Change the insurance allowance and period',
-            onTap: () => Navigator.pop(context, _SettingsAction.insuranceAllowance),
-          ),
-          const SizedBox(height: 12),
-          _SettingsTile(
-            icon: Icons.event_repeat_rounded,
-            iconColor: const Color(0xff0f766e),
-            iconBg: const Color(0xffd8f1ed),
-            title: 'Renewal dates',
-            subtitle: 'MOT and Permit renewal dates',
-            onTap: () => Navigator.pop(context, _SettingsAction.renewalDates),
-          ),
+          if (hasSelectedCar) ...[
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Icons.speed_rounded,
+              iconColor: _premiumBlue,
+              iconBg: const Color(0xffe8f0fe),
+              title: 'Update reading',
+              subtitle: 'Change the current odometer',
+              onTap: () => Navigator.pop(context, _SettingsAction.updateReading),
+            ),
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Icons.water_drop_outlined,
+              iconColor: _oilDeep,
+              iconBg: _oilFill,
+              title: 'Oil change',
+              subtitle: 'Change the oil-change date and mileage',
+              onTap: () => Navigator.pop(context, _SettingsAction.oilChange),
+            ),
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Icons.verified_user_outlined,
+              iconColor: _insDeep,
+              iconBg: _insFill,
+              title: 'Insurance allowance',
+              subtitle: 'Change the insurance allowance and period',
+              onTap: () => Navigator.pop(context, _SettingsAction.insuranceAllowance),
+            ),
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Icons.event_repeat_rounded,
+              iconColor: const Color(0xff0f766e),
+              iconBg: const Color(0xffd8f1ed),
+              title: 'Renewal dates',
+              subtitle: 'MOT and Permit renewal dates',
+              onTap: () => Navigator.pop(context, _SettingsAction.renewalDates),
+            ),
+          ],
           const SizedBox(height: 12),
           _SettingsTile(
             icon: Icons.folder_shared_rounded,
@@ -242,49 +246,11 @@ class _SettingsDialog extends StatelessWidget {
   }
 }
 
-class _NumberPlateResult {
-  final String? plateNumber;
+class _NumberPlateDialog extends StatelessWidget {
+  final AppData data;
+  final Future<bool> Function(String display) onAdd;
 
-  const _NumberPlateResult(this.plateNumber);
-}
-
-class _NumberPlateDialog extends StatefulWidget {
-  final String? plateNumber;
-
-  const _NumberPlateDialog({this.plateNumber});
-
-  @override
-  State<_NumberPlateDialog> createState() => _NumberPlateDialogState();
-}
-
-class _NumberPlateDialogState extends State<_NumberPlateDialog> {
-  late final TextEditingController _ctrl;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.plateNumber ?? '');
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _clearError(String _) {
-    if (_error != null) setState(() => _error = null);
-  }
-
-  void _submit() {
-    try {
-      final normalized = CarData.normalizePlateNumber(_ctrl.text);
-      Navigator.pop(context, _NumberPlateResult(normalized));
-    } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('FormatException: ', ''));
-    }
-  }
+  const _NumberPlateDialog({required this.data, required this.onAdd});
 
   @override
   Widget build(BuildContext context) {
@@ -292,59 +258,34 @@ class _NumberPlateDialogState extends State<_NumberPlateDialog> {
       icon: Icons.directions_car_outlined,
       title: 'Number plate',
       subtitle: 'Car registration',
-      error: _error,
-      actions: Row(
-        children: [
-          Expanded(
-            child: _premiumPrimaryButton(
-              label: 'Save',
-              icon: Icons.check_rounded,
-              onPressed: _submit,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _premiumOutlinedButton(
-              label: 'Cancel',
-              onPressed: () => Navigator.pop(context),
-            ),
-          ),
-        ],
+      actions: SizedBox(
+        width: double.infinity,
+        child: _premiumOutlinedButton(
+          label: 'Cancel',
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Number plate',
+            'Add a car',
             style: TextStyle(color: _dialogText, fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           const Text(
-            "Enter the car's number plate. Leave empty to clear it.",
+            'Enter a car plate number to add it. Each car keeps its own figures.',
             style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
           ),
           const SizedBox(height: 18),
-          _premiumFieldLabel('Number plate'),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _premiumBlue, width: 1.2),
-            ),
-            child: TextField(
-              controller: _ctrl,
-              maxLines: 1,
-              onChanged: _clearError,
-              style: const TextStyle(color: _dialogText, fontSize: 17),
-              decoration: _premiumDecoration(
-                highlighted: true,
-                suffixIcon: const Padding(
-                  padding: EdgeInsets.only(right: 14),
-                  child: Icon(Icons.directions_car_outlined, color: _premiumBlue, size: 20),
-                ),
-              ),
-            ),
+          _PlateEntryForm(
+            data: data,
+            autofocus: true,
+            onAdd: (display) async {
+              final ok = await onAdd(display);
+              if (ok && context.mounted) Navigator.pop(context);
+              return ok;
+            },
           ),
           const SizedBox(height: 16),
         ],

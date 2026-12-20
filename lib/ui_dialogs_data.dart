@@ -220,13 +220,15 @@ class _InvalidBackupDialog extends StatelessWidget {
 }
 
 class _RestorePreviewDialog extends StatelessWidget {
-  final CarData backup;
-  final CarData current;
+  final BackupData backup;
+  final AppData current;
 
   const _RestorePreviewDialog({required this.backup, required this.current});
 
   @override
   Widget build(BuildContext context) {
+    final backupCar = backup.data.selectedCar;
+    final currentCar = current.selectedCar;
     return _PremiumDialogFrame(
       icon: Icons.restore_rounded,
       title: 'Restore from backup',
@@ -293,61 +295,68 @@ class _RestorePreviewDialog extends StatelessWidget {
               children: [
                 _CompareRow(
                   label: 'Odometer',
-                  backup: formatThousands(backup.odometerMiles),
-                  current: formatThousands(current.odometerMiles),
+                  backup: backupCar == null
+                      ? 'Not set'
+                      : formatThousands(backupCar.odometerMiles),
+                  current: currentCar == null
+                      ? 'Not set'
+                      : formatThousands(currentCar.odometerMiles),
                 ),
-                if (backup.plateNumber != null || current.plateNumber != null)
+                if (backupCar != null || currentCar != null)
                   _CompareRow(
                     label: 'Number plate',
-                    backup: backup.plateNumber ?? 'Not set',
-                    current: current.plateNumber ?? 'Not set',
+                    backup: backupCar?.plate ?? 'Not set',
+                    current: currentCar?.plate ?? 'Not set',
                   ),
-                if (backup.oil != null || current.oil != null)
+                if (backupCar?.oil != null || currentCar?.oil != null)
                   _CompareRow(
                     label: 'Oil miles left',
-                    backup: backup.oil == null
+                    backup: backupCar?.oil == null
                         ? 'Not set'
                         : formatThousands(
                             oilRemainingMiles(
-                              backup.odometerMiles,
-                              backup.oil!.mileageAtChange,
+                              backupCar!.odometerMiles,
+                              backupCar.oil!.mileageAtChange,
                             ),
                           ),
-                    current: current.oil == null
+                    current: currentCar?.oil == null
                         ? 'Not set'
                         : formatThousands(
                             oilRemainingMiles(
-                              current.odometerMiles,
-                              current.oil!.mileageAtChange,
+                              currentCar!.odometerMiles,
+                              currentCar.oil!.mileageAtChange,
                             ),
                           ),
                   ),
-                if (backup.insurance != null || current.insurance != null)
+                if (backupCar?.insurance != null ||
+                    currentCar?.insurance != null)
                   _CompareRow(
                     label: 'Insurance miles left',
-                    backup: backup.insurance == null
+                    backup: backupCar?.insurance == null
                         ? 'Not set'
                         : formatThousands(
                             insuranceRemainingMiles(
-                              backup.odometerMiles,
-                              backup.insurance!.periodStartMileage,
-                              backup.insurance!.allowanceMiles,
+                              backupCar!.odometerMiles,
+                              backupCar.insurance!.periodStartMileage,
+                              backupCar.insurance!.allowanceMiles,
                             ),
                           ),
-                    current: current.insurance == null
+                    current: currentCar?.insurance == null
                         ? 'Not set'
                         : formatThousands(
                             insuranceRemainingMiles(
-                              current.odometerMiles,
-                              current.insurance!.periodStartMileage,
-                              current.insurance!.allowanceMiles,
+                              currentCar!.odometerMiles,
+                              currentCar.insurance!.periodStartMileage,
+                              currentCar.insurance!.allowanceMiles,
                             ),
                           ),
                   ),
               ],
             ),
           ),
-          if (backup.odometerMiles < current.odometerMiles) ...[
+          if (backupCar != null &&
+              currentCar != null &&
+              backupCar.odometerMiles < currentCar.odometerMiles) ...[
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),

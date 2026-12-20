@@ -5,53 +5,59 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mycar/data.dart';
 import 'package:mycar/home_screen.dart';
 
+Map<String, dynamic> validCarJson({int odometer = 1200}) => <String, dynamic>{
+      'plate': 'TST 101',
+      'odometerMiles': odometer,
+      'odometerUpdated': '2026-02-01',
+      'oil': <String, dynamic>{
+        'lastChangeDate': '2026-01-10',
+        'mileageAtChange': 1000,
+      },
+      'insurance': <String, dynamic>{
+        'allowanceMiles': 6000,
+        'periodStartMileage': 900,
+        'periodStart': '2026-01-01',
+        'periodEnd': '2027-01-01',
+      },
+      'renewals': <String, dynamic>{
+        'mot': '2027-01-01',
+        'permit': null,
+      },
+    };
+
+AppData validAppData({int odometer = 1200}) => AppData.single(
+      CarData.fromJson(validCarJson(odometer: odometer)),
+      dataRevision: 1,
+    );
+
+AppData defaultAppData() => AppData.single(CarData.blank('TST 101'));
+
 class _FakeStore extends DataStore {
   _FakeStore() : super(Directory.systemTemp);
 
   Object? loadError;
   Object? saveError;
-  CarData data = CarData.empty();
+  AppData data = defaultAppData();
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async {
+  Future<AppData> load() async {
     final error = loadError;
     if (error != null) throw error;
-    return CarData.fromJson(data.toJson());
+    return AppData.fromLiveJson(data.toJson());
   }
 
   @override
-  Future<void> save(CarData next) async {
+  Future<void> save(AppData next) async {
     final error = saveError;
     if (error != null) throw error;
-    final validated = CarData.fromJson(next.toJson());
+    final validated = AppData.fromLiveJson(next.toJson());
     data = validated;
     saveCalls++;
   }
 }
 
 void main() {
-  Map<String, dynamic> validJson({int odometer = 1200}) => <String, dynamic>{
-        'schemaVersion': 1,
-        'exportedAt': '2026-02-01',
-        'odometerMiles': odometer,
-        'odometerUpdated': '2026-02-01',
-        'oil': <String, dynamic>{
-          'lastChangeDate': '2026-01-10',
-          'mileageAtChange': 1000,
-        },
-        'insurance': <String, dynamic>{
-          'allowanceMiles': 6000,
-          'periodStartMileage': 900,
-          'periodStart': '2026-01-01',
-          'periodEnd': '2027-01-01',
-        },
-        'renewals': <String, dynamic>{
-          'mot': '2027-01-01',
-          'permit': null,
-        },
-      };
-
   Future<void> pumpHome(WidgetTester tester, _FakeStore store) async {
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await tester.pumpAndSettle();
@@ -106,7 +112,7 @@ void main() {
 
     store
       ..loadError = null
-      ..data = CarData.fromJson(validJson(odometer: 1200));
+      ..data = validAppData(odometer: 1200);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
 
@@ -152,7 +158,7 @@ void main() {
 
   testWidgets('failed save is visible with sanitized message and recoverable',
       (tester) async {
-    final store = _FakeStore()..data = CarData.fromJson(validJson(odometer: 1200));
+    final store = _FakeStore()..data = validAppData(odometer: 1200);
     await pumpHome(tester, store);
 
     store.saveError = const FileSystemException('Write failed', 'C:\\secret\\data.json.tmp');
@@ -166,7 +172,7 @@ void main() {
     expect(find.textContaining('C:\\secret'), findsNothing);
     expect(find.textContaining('Write failed'), findsNothing);
     expect(find.text('1,200'), findsOneWidget);
-    expect(store.data.odometerMiles, 1200);
+    expect(store.data.selectedCar!.odometerMiles, 1200);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
@@ -182,7 +188,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1,500'), findsOneWidget);
-    expect(store.data.odometerMiles, 1500);
+    expect(store.data.selectedCar!.odometerMiles, 1500);
 
     await openYourData(tester);
     expect(find.text('Status: Saved'), findsOneWidget);

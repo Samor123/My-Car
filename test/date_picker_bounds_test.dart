@@ -9,10 +9,10 @@ import 'package:mycar/home_screen.dart';
 class _MemStore extends DataStore {
   _MemStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 }
 
 void main() {
@@ -187,16 +187,15 @@ void main() {
 
   testWidgets('stored renewal dates outside the picker range are clamped',
       (tester) async {
-    final store = _MemStore(CarData(
-      schemaVersion: CarData.knownSchemaVersion,
-      exportedAt: null,
+    final store = _MemStore(AppData.single(CarData(
+      plate: 'TST 101',
       odometerMiles: 0,
       odometerUpdated: null,
       oil: null,
       insurance: null,
       motRenewal: DateTime(2200, 1, 1),
       permitRenewal: DateTime(1800, 1, 1),
-    ));
+    )));
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await tester.pumpAndSettle();
 

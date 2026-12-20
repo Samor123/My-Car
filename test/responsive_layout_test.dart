@@ -9,83 +9,92 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    final validated = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    final validated = AppData.fromLiveJson(next.toJson());
     data = validated;
     saveCalls++;
   }
 }
 
-CarData longValueData() => CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
-      'exportedAt': null,
-      'odometerMiles': 9876543,
-      'odometerUpdated': '2026-12-31',
-      'oil': <String, dynamic>{
-        'lastChangeDate': '2024-01-01',
-        'mileageAtChange': 0,
-      },
-      'insurance': <String, dynamic>{
-        'allowanceMiles': 9999999,
-        'periodStartMileage': 0,
-        'periodStart': '1955-02-03',
-        'periodEnd': '2088-04-05',
-      },
-      'renewals': <String, dynamic>{
-        'mot': '2099-11-30',
-        'permit': '1902-03-04',
-      },
-    });
+AppData longValueData() => AppData.single(
+      CarData.fromJson(<String, dynamic>{
+        'plate': 'TST 101',
+        'odometerMiles': 9876543,
+        'odometerUpdated': '2026-12-31',
+        'oil': <String, dynamic>{
+          'lastChangeDate': '2024-01-01',
+          'mileageAtChange': 0,
+        },
+        'insurance': <String, dynamic>{
+          'allowanceMiles': 9999999,
+          'periodStartMileage': 0,
+          'periodStart': '1955-02-03',
+          'periodEnd': '2088-04-05',
+        },
+        'renewals': <String, dynamic>{
+          'mot': '2099-11-30',
+          'permit': '1902-03-04',
+        },
+      }),
+      dataRevision: 1,
+    );
 
-Map<String, dynamic> currentBackupSource() => <String, dynamic>{
-      'schemaVersion': 1,
-      'exportedAt': null,
-      'plateNumber': 'TST-PLT-0123456789ABCDEF',
-      'odometerMiles': 1234567,
-      'odometerUpdated': '2026-01-15',
-      'oil': <String, dynamic>{
-        'lastChangeDate': '2026-01-01',
-        'mileageAtChange': 1200000,
-      },
-      'insurance': <String, dynamic>{
-        'allowanceMiles': 9999999,
-        'periodStartMileage': 0,
-        'periodStart': '2026-01-01',
-        'periodEnd': '2027-01-01',
-      },
-      'renewals': <String, dynamic>{
-        'mot': null,
-        'permit': null,
-      },
-    };
+AppData currentBackupSource() => AppData.single(
+      CarData.fromJson(<String, dynamic>{
+        'plate': 'TST 101',
+        'odometerMiles': 1234567,
+        'odometerUpdated': '2026-01-15',
+        'oil': <String, dynamic>{
+          'lastChangeDate': '2026-01-01',
+          'mileageAtChange': 1200000,
+        },
+        'insurance': <String, dynamic>{
+          'allowanceMiles': 9999999,
+          'periodStartMileage': 0,
+          'periodStart': '2026-01-01',
+          'periodEnd': '2027-01-01',
+        },
+        'renewals': <String, dynamic>{
+          'mot': null,
+          'permit': null,
+        },
+      }),
+      dataRevision: 1,
+    );
 
 Map<String, dynamic> longBackupPayload() => <String, dynamic>{
-      'schemaVersion': 1,
+      'schemaVersion': 2,
+      'type': 'backup',
       'exportedAt': '2026-03-09',
-      'plateNumber': 'SYN-PLT-1234567890123456',
-      'odometerMiles': 9999999,
-      'odometerUpdated': '2026-03-09',
-      'oil': <String, dynamic>{
-        'lastChangeDate': '2026-02-01',
-        'mileageAtChange': 0,
-      },
-      'insurance': <String, dynamic>{
-        'allowanceMiles': 9999999,
-        'periodStartMileage': 0,
-        'periodStart': '2026-02-01',
-        'periodEnd': '2027-02-01',
-      },
-      'renewals': <String, dynamic>{
-        'mot': null,
-        'permit': null,
-      },
+      'selected': 'SYN123',
+      'cars': <dynamic>[
+        <String, dynamic>{
+          'plate': 'SYN 123',
+          'odometerMiles': 9999999,
+          'odometerUpdated': '2026-03-09',
+          'oil': <String, dynamic>{
+            'lastChangeDate': '2026-02-01',
+            'mileageAtChange': 0,
+          },
+          'insurance': <String, dynamic>{
+            'allowanceMiles': 9999999,
+            'periodStartMileage': 0,
+            'periodStart': '2026-02-01',
+            'periodEnd': '2027-02-01',
+          },
+          'renewals': <String, dynamic>{
+            'mot': null,
+            'permit': null,
+          },
+        },
+      ],
     };
 
 void setNarrowView(WidgetTester tester, {double width = 320, double height = 1200}) {
@@ -175,7 +184,7 @@ void main() {
         'restore preview rows fit at 320dp width, text scale $scale and long values',
         (tester) async {
       setNarrowView(tester, width: 320, height: 1000);
-      final store = _MemoryStore(CarData.fromJson(currentBackupSource()));
+      final store = _MemoryStore(currentBackupSource());
       await pumpHome(
         tester,
         store,
@@ -191,10 +200,7 @@ void main() {
       expect(find.text('Export date: 09/03/2026'), findsOneWidget);
       expect(find.text('9,999,999 → 1,234,567'), findsOneWidget);
       expect(find.text('Number plate'), findsOneWidget);
-      expect(
-        find.text('SYN-PLT-1234567890123456 → TST-PLT-0123456789ABCDEF'),
-        findsOneWidget,
-      );
+      expect(find.text('SYN 123 → TST 101'), findsOneWidget);
       expect(find.text('-9,994,999 → -29,567'), findsOneWidget);
       expect(find.text('0 → 8,765,432'), findsOneWidget);
       expect(store.saveCalls, 0);

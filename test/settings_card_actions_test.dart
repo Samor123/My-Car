@@ -9,37 +9,41 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    final validated = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    final validated = AppData.fromLiveJson(next.toJson());
     data = validated;
     saveCalls++;
   }
 }
 
-CarData _savedData() => CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
-      'exportedAt': null,
-      'odometerMiles': 3200,
-      'odometerUpdated': '2026-03-01',
-      'oil': <String, dynamic>{
-        'lastChangeDate': '2026-01-20',
-        'mileageAtChange': 2500,
-      },
-      'insurance': <String, dynamic>{
-        'allowanceMiles': 6000,
-        'periodStartMileage': 1500,
-        'periodStart': '2026-01-01',
-        'periodEnd': '2027-01-01',
-      },
-      'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
-    });
+AppData _savedData() => AppData.single(
+      CarData.fromJson(<String, dynamic>{
+        'plate': 'TST 101',
+        'odometerMiles': 3200,
+        'odometerUpdated': '2026-03-01',
+        'oil': <String, dynamic>{
+          'lastChangeDate': '2026-01-20',
+          'mileageAtChange': 2500,
+        },
+        'insurance': <String, dynamic>{
+          'allowanceMiles': 6000,
+          'periodStartMileage': 1500,
+          'periodStart': '2026-01-01',
+          'periodEnd': '2027-01-01',
+        },
+        'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
+      }),
+      dataRevision: 1,
+    );
+
+CarData _car(AppData data) => data.selectedCar!;
 
 void _setView(WidgetTester tester) {
   tester.view.physicalSize = const Size(430, 932);
@@ -167,12 +171,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(store.saveCalls, 1);
-      expect(store.data.oil!.lastChangeDate, DateTime(2026, 1, 20));
-      expect(store.data.oil!.mileageAtChange, 2600);
-      expect(store.data.odometerMiles, 3200);
-      expect(store.data.insurance!.allowanceMiles, 6000);
-      expect(store.data.motRenewal, DateTime(2027, 2, 1));
-      expect(store.data.permitRenewal, isNull);
+      expect(_car(store.data).oil!.lastChangeDate, DateTime(2026, 1, 20));
+      expect(_car(store.data).oil!.mileageAtChange, 2600);
+      expect(_car(store.data).odometerMiles, 3200);
+      expect(_car(store.data).insurance!.allowanceMiles, 6000);
+      expect(_car(store.data).motRenewal, DateTime(2027, 2, 1));
+      expect(_car(store.data).permitRenewal, isNull);
     },
   );
 
@@ -204,14 +208,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(store.saveCalls, 1);
-      expect(store.data.insurance!.allowanceMiles, 7000);
-      expect(store.data.insurance!.periodStartMileage, 1600);
-      expect(store.data.insurance!.periodStart, DateTime(2026, 1, 1));
-      expect(store.data.insurance!.periodEnd, DateTime(2027, 1, 1));
-      expect(store.data.odometerMiles, 3200);
-      expect(store.data.oil!.mileageAtChange, 2500);
-      expect(store.data.motRenewal, DateTime(2027, 2, 1));
-      expect(store.data.permitRenewal, isNull);
+      expect(_car(store.data).insurance!.allowanceMiles, 7000);
+      expect(_car(store.data).insurance!.periodStartMileage, 1600);
+      expect(_car(store.data).insurance!.periodStart, DateTime(2026, 1, 1));
+      expect(_car(store.data).insurance!.periodEnd, DateTime(2027, 1, 1));
+      expect(_car(store.data).odometerMiles, 3200);
+      expect(_car(store.data).oil!.mileageAtChange, 2500);
+      expect(_car(store.data).motRenewal, DateTime(2027, 2, 1));
+      expect(_car(store.data).permitRenewal, isNull);
     },
   );
 
@@ -219,7 +223,7 @@ void main() {
     'Oil change and Insurance allowance tiles use empty-state defaults and save from empty state',
     (tester) async {
       _setView(tester);
-      final store = _MemoryStore(CarData.empty());
+      final store = _MemoryStore(AppData.single(CarData.blank('TST 101')));
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       await _pumpHome(tester, store);
@@ -231,8 +235,8 @@ void main() {
       await tester.tap(find.text('Save oil change'));
       await tester.pumpAndSettle();
       expect(store.saveCalls, 1);
-      expect(store.data.oil!.lastChangeDate, today);
-      expect(store.data.oil!.mileageAtChange, 0);
+      expect(_car(store.data).oil!.lastChangeDate, today);
+      expect(_car(store.data).oil!.mileageAtChange, 0);
 
       await _openSettingsTile(tester, 'Insurance allowance');
       expect(find.text('Save insurance'), findsOneWidget);
@@ -255,10 +259,10 @@ void main() {
       await tester.tap(find.text('Save insurance'));
       await tester.pumpAndSettle();
       expect(store.saveCalls, 2);
-      expect(store.data.insurance!.allowanceMiles, 5000);
-      expect(store.data.insurance!.periodStartMileage, 0);
-      expect(store.data.insurance!.periodStart, today);
-      expect(store.data.insurance!.periodEnd, expectedEnd);
+      expect(_car(store.data).insurance!.allowanceMiles, 5000);
+      expect(_car(store.data).insurance!.periodStartMileage, 0);
+      expect(_car(store.data).insurance!.periodStart, today);
+      expect(_car(store.data).insurance!.periodEnd, expectedEnd);
     },
   );
 

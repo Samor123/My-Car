@@ -9,17 +9,19 @@ import 'package:mycar/data.dart';
 import 'package:mycar/home_screen.dart';
 
 class _MemoryStore extends DataStore {
-  _MemoryStore(this.data) : super(Directory.systemTemp);
+  _MemoryStore(CarData car) : app = AppData.single(car), super(Directory.systemTemp);
 
-  CarData data;
+  AppData app;
   int saveCalls = 0;
 
-  @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  CarData get data => app.selectedCar!;
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(app.toJson());
+
+  @override
+  Future<void> save(AppData next) async {
+    app = AppData.fromLiveJson(next.toJson());
     saveCalls++;
   }
 }
@@ -30,9 +32,7 @@ CarData _synthetic({
   String oilDate = '2031-04-17',
   int? insuranceStartMileage,
 }) => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': CarData.knownSchemaVersion,
-  'exportedAt': null,
-  'plateNumber': null,
+  'plate': 'TST 101',
   'odometerMiles': odometer,
   'odometerUpdated': '2031-05-09',
   'oil': oilMileage == null
@@ -51,9 +51,7 @@ CarData _synthetic({
 });
 
 CarData _maxData() => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': CarData.knownSchemaVersion,
-  'exportedAt': null,
-  'plateNumber': null,
+  'plate': 'TST 101',
   'odometerMiles': maxMiles,
   'odometerUpdated': '2031-12-31',
   'oil': <String, dynamic>{
@@ -233,7 +231,7 @@ void main() {
   testWidgets('empty state shows Not set, empty progress and no status pill', (
     tester,
   ) async {
-    await _pumpHome(tester, data: CarData.empty());
+    await _pumpHome(tester, data: _synthetic(oilMileage: null));
     expect(tester.takeException(), isNull);
     expect(_inOil(find.text('Oil change')), findsOneWidget);
     expect(_inOil(find.text('Not set')), findsNWidgets(2));
@@ -762,6 +760,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(store.saveCalls, 1);
       expect(store.data.odometerMiles, 69000);
+      expect(store.app.selectedCar!.odometerMiles, 69000);
       expect(find.text('69,000'), findsOneWidget);
       expect(_inOil(find.text('1,000 miles left')), findsOneWidget);
       expect(_inOil(find.text('4,000 of 5,000 miles')), findsOneWidget);

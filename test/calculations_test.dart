@@ -63,53 +63,86 @@ void main() {
   });
 
   test('reject corrupt backup file', () {
-    expect(() => CarData.fromJson({'foo': 'bar'}), throwsFormatException);
-    expect(() => CarData.fromJson('not an object'), throwsFormatException);
-    expect(() => CarData.fromJson(<String, dynamic>{
-          'schemaVersion': 2,
-          'odometerMiles': 0,
-        }), throwsFormatException);
-    expect(() => CarData.fromJson(<String, dynamic>{
-          'schemaVersion': 1,
-          'odometerMiles': 100,
-          'oil': <String, dynamic>{
-            'lastChangeDate': '2026-01-01',
-            'mileageAtChange': 200,
+    expect(() => BackupData.fromJson({'foo': 'bar'}), throwsFormatException);
+    expect(() => BackupData.fromJson('not an object'), throwsFormatException);
+    expect(
+      () => BackupData.fromJson(<String, dynamic>{
+        'schemaVersion': 3,
+        'type': 'backup',
+        'exportedAt': '2026-12-17',
+        'selected': null,
+        'cars': <dynamic>[],
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => BackupData.fromJson(<String, dynamic>{
+        'schemaVersion': 2,
+        'type': 'backup',
+        'exportedAt': '2026-12-17',
+        'selected': 'TST101',
+        'cars': <dynamic>[
+          <String, dynamic>{
+            'plate': 'TST 101',
+            'odometerMiles': 100,
+            'odometerUpdated': null,
+            'oil': <String, dynamic>{
+              'lastChangeDate': '2026-01-01',
+              'mileageAtChange': 200,
+            },
+            'insurance': null,
+            'renewals': <String, dynamic>{'mot': null, 'permit': null},
           },
-        }), throwsFormatException);
+        ],
+      }),
+      throwsFormatException,
+    );
   });
 
   test('valid backup parses', () {
-    final data = CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
+    final data = BackupData.fromJson(<String, dynamic>{
+      'schemaVersion': 2,
+      'type': 'backup',
       'exportedAt': '2026-12-17',
-      'odometerMiles': 1000,
-      'odometerUpdated': '2026-12-17',
-      'oil': <String, dynamic>{
-        'lastChangeDate': '2026-10-04',
-        'mileageAtChange': 900,
-      },
-      'insurance': <String, dynamic>{
-        'allowanceMiles': 6000,
-        'periodStartMileage': 950,
-        'periodStart': '2026-12-01',
-        'periodEnd': '2027-11-30',
-      },
-      'renewals': <String, dynamic>{
-        'mot': '2027-10-11',
-        'permit': null,
-      },
+      'selected': 'TST101',
+      'cars': <dynamic>[
+        <String, dynamic>{
+          'plate': 'TST 101',
+          'odometerMiles': 1000,
+          'odometerUpdated': '2026-12-17',
+          'oil': <String, dynamic>{
+            'lastChangeDate': '2026-10-04',
+            'mileageAtChange': 900,
+          },
+          'insurance': <String, dynamic>{
+            'allowanceMiles': 6000,
+            'periodStartMileage': 950,
+            'periodStart': '2026-12-01',
+            'periodEnd': '2027-11-30',
+          },
+          'renewals': <String, dynamic>{
+            'mot': '2027-10-11',
+            'permit': null,
+          },
+        },
+      ],
     });
-    expect(data.odometerMiles, 1000);
-    expect(data.oil!.mileageAtChange, 900);
+    final car = data.data.selectedCar!;
+    expect(car.odometerMiles, 1000);
+    expect(car.oil!.mileageAtChange, 900);
   });
 
-  test('unknown fields ignored', () {
-    final data = CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
-      'odometerMiles': 5,
-      'extraField': 999,
-    });
-    expect(data.odometerMiles, 5);
+  test('unknown fields refused', () {
+    expect(
+      () => BackupData.fromJson(<String, dynamic>{
+        'schemaVersion': 2,
+        'type': 'backup',
+        'exportedAt': '2026-12-17',
+        'selected': null,
+        'cars': <dynamic>[],
+        'extraField': 999,
+      }),
+      throwsFormatException,
+    );
   });
 }

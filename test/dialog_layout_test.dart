@@ -9,52 +9,63 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    data = AppData.fromLiveJson(next.toJson());
   }
 }
 
-CarData _savedData({int odometer = 2300}) => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': 1,
-  'exportedAt': null,
-  'odometerMiles': odometer,
-  'odometerUpdated': '2026-03-01',
-  'oil': <String, dynamic>{
-    'lastChangeDate': '2026-01-20',
-    'mileageAtChange': 1800,
-  },
-  'insurance': <String, dynamic>{
-    'allowanceMiles': 6000,
-    'periodStartMileage': 1500,
-    'periodStart': '2026-01-01',
-    'periodEnd': '2027-01-01',
-  },
-  'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
-});
+AppData _savedData({int odometer = 2300}) => AppData.single(
+      CarData.fromJson(<String, dynamic>{
+        'plate': 'TST 101',
+        'odometerMiles': odometer,
+        'odometerUpdated': '2026-03-01',
+        'oil': <String, dynamic>{
+          'lastChangeDate': '2026-01-20',
+          'mileageAtChange': 1800,
+        },
+        'insurance': <String, dynamic>{
+          'allowanceMiles': 6000,
+          'periodStartMileage': 1500,
+          'periodStart': '2026-01-01',
+          'periodEnd': '2027-01-01',
+        },
+        'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
+      }),
+      dataRevision: 1,
+    );
 
 Map<String, dynamic> _backupPayload() => <String, dynamic>{
-  'schemaVersion': 1,
+  'schemaVersion': 2,
+  'type': 'backup',
   'exportedAt': '2026-03-09',
-  'odometerMiles': 2600,
-  'odometerUpdated': '2026-03-09',
-  'oil': <String, dynamic>{
-    'lastChangeDate': '2026-02-01',
-    'mileageAtChange': 2000,
-  },
-  'insurance': <String, dynamic>{
-    'allowanceMiles': 6000,
-    'periodStartMileage': 1800,
-    'periodStart': '2026-02-01',
-    'periodEnd': '2027-02-01',
-  },
-  'renewals': <String, dynamic>{'mot': null, 'permit': null},
+  'selected': 'TST101',
+  'cars': <dynamic>[
+    <String, dynamic>{
+      'plate': 'TST 101',
+      'odometerMiles': 2600,
+      'odometerUpdated': '2026-03-09',
+      'oil': <String, dynamic>{
+        'lastChangeDate': '2026-02-01',
+        'mileageAtChange': 2000,
+      },
+      'insurance': <String, dynamic>{
+        'allowanceMiles': 6000,
+        'periodStartMileage': 1800,
+        'periodStart': '2026-02-01',
+        'periodEnd': '2027-02-01',
+      },
+      'renewals': <String, dynamic>{'mot': null, 'permit': null},
+    },
+  ],
 };
+
+AppData _emptyCarData() => AppData.single(CarData.blank('TST 101'));
 
 void _setView(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
@@ -225,7 +236,7 @@ void main() {
     'validation error stays visible and actions stay tappable on a short screen',
     (tester) async {
       _setView(tester, const Size(640, 360));
-      await _pumpHome(tester, _MemoryStore(CarData.empty()), textScale: 1.5);
+      await _pumpHome(tester, _MemoryStore(_emptyCarData()), textScale: 1.5);
 
       await _openSettingsTile(tester, 'Insurance allowance');
       await tester.enterText(find.byType(TextField).at(0), '5000');
@@ -255,7 +266,7 @@ void main() {
       _setView(tester, const Size(640, 360));
       await _pumpHome(
         tester,
-        _MemoryStore(CarData.empty()),
+        _MemoryStore(_emptyCarData()),
         textScale: 1.5,
         keyboardInset: 180,
       );

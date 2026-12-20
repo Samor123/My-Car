@@ -8,30 +8,33 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    final validated = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    final validated = AppData.fromLiveJson(next.toJson());
     data = validated;
     saveCalls++;
   }
 }
 
-Map<String, dynamic> _dataJson({int odometer = 1200, Map<String, dynamic>? oil}) =>
-    <String, dynamic>{
-      'schemaVersion': 1,
-      'exportedAt': null,
-      'odometerMiles': odometer,
-      'odometerUpdated': odometer == 0 ? null : '2026-03-01',
-      'oil': oil,
-      'insurance': null,
-      'renewals': <String, dynamic>{'mot': null, 'permit': null},
-    };
+AppData _data({int odometer = 1200, Map<String, dynamic>? oil}) {
+  final car = CarData.fromJson(<String, dynamic>{
+    'plate': 'TST 101',
+    'odometerMiles': odometer,
+    'odometerUpdated': odometer == 0 ? null : '2026-03-01',
+    'oil': oil,
+    'insurance': null,
+    'renewals': <String, dynamic>{'mot': null, 'permit': null},
+  });
+  return AppData.single(car);
+}
+
+CarData _car(AppData data) => data.selectedCar!;
 
 String _fieldDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')} / ${d.month.toString().padLeft(2, '0')} / ${d.year}';
@@ -60,13 +63,13 @@ Future<void> _openOilDialog(WidgetTester tester) async {
 void main() {
   testWidgets('existing oil record prefills saved date and mileage and saves safely',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(_dataJson(
+    final store = _MemoryStore(_data(
       odometer: 1200,
       oil: <String, dynamic>{
         'lastChangeDate': '2026-02-15',
         'mileageAtChange': 900,
       },
-    )));
+    ));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -77,19 +80,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.saveCalls, 1);
-    expect(store.data.oil!.lastChangeDate, DateTime(2026, 2, 15));
-    expect(store.data.oil!.mileageAtChange, 900);
+    expect(_car(store.data).oil!.lastChangeDate, DateTime(2026, 2, 15));
+    expect(_car(store.data).oil!.mileageAtChange, 900);
   });
 
   testWidgets('editing only the oil mileage keeps the saved change date',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(_dataJson(
+    final store = _MemoryStore(_data(
       odometer: 1200,
       oil: <String, dynamic>{
         'lastChangeDate': '2026-02-15',
         'mileageAtChange': 900,
       },
-    )));
+    ));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -98,13 +101,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.saveCalls, 1);
-    expect(store.data.oil!.lastChangeDate, DateTime(2026, 2, 15));
-    expect(store.data.oil!.mileageAtChange, 950);
+    expect(_car(store.data).oil!.lastChangeDate, DateTime(2026, 2, 15));
+    expect(_car(store.data).oil!.mileageAtChange, 950);
   });
 
   testWidgets('new oil record starts with today and current odometer',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(_dataJson(odometer: 2500)));
+    final store = _MemoryStore(_data(odometer: 2500));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -115,7 +118,7 @@ void main() {
 
   testWidgets('zero odometer rejects positive oil mileage with clear guidance',
       (tester) async {
-    final store = _MemoryStore(CarData.empty());
+    final store = _MemoryStore(AppData.single(CarData.blank('TST 101')));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -130,12 +133,12 @@ void main() {
     );
     expect(find.text('Save oil change'), findsOneWidget);
     expect(store.saveCalls, 0);
-    expect(store.data.oil, isNull);
+    expect(_car(store.data).oil, isNull);
   });
 
   testWidgets('zero odometer still accepts a zero oil-change mileage',
       (tester) async {
-    final store = _MemoryStore(CarData.empty());
+    final store = _MemoryStore(AppData.single(CarData.blank('TST 101')));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -143,12 +146,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.saveCalls, 1);
-    expect(store.data.oil!.mileageAtChange, 0);
+    expect(_car(store.data).oil!.mileageAtChange, 0);
   });
 
   testWidgets('positive odometer rejects oil mileage above the odometer',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(_dataJson(odometer: 1000)));
+    final store = _MemoryStore(_data(odometer: 1000));
     await _pumpHome(tester, store);
     await _openOilDialog(tester);
 
@@ -159,6 +162,6 @@ void main() {
     expect(find.text('Mileage at change cannot exceed odometer'), findsOneWidget);
     expect(find.text('Save oil change'), findsOneWidget);
     expect(store.saveCalls, 0);
-    expect(store.data.oil, isNull);
+    expect(_car(store.data).oil, isNull);
   });
 }

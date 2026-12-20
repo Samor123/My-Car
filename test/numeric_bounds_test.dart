@@ -10,24 +10,22 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    final validated = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    final validated = AppData.fromLiveJson(next.toJson());
     data = validated;
     saveCalls++;
   }
 }
 
 Map<String, dynamic> boundaryJson() => <String, dynamic>{
-      'schemaVersion': 1,
-      'exportedAt': '2026-02-01',
-      'plateNumber': null,
+      'plate': 'TST 101',
       'odometerMiles': maxMiles,
       'odometerUpdated': '2026-02-01',
       'oil': <String, dynamic>{
@@ -45,6 +43,15 @@ Map<String, dynamic> boundaryJson() => <String, dynamic>{
         'permit': null,
       },
     };
+
+CarData _maxCar() => CarData.fromJson(<String, dynamic>{
+      'plate': 'TST 101',
+      'odometerMiles': maxMiles,
+      'odometerUpdated': null,
+      'oil': null,
+      'insurance': null,
+      'renewals': <String, dynamic>{'mot': null, 'permit': null},
+    });
 
 void main() {
   test('parseMiles accepts maxMiles and rejects larger values clearly', () {
@@ -82,13 +89,14 @@ void main() {
   });
 
   test('backup parsing accepts boundary values and round-trips', () async {
-    final parsed = CarData.fromJson(boundaryJson());
-    expect(parsed.odometerMiles, maxMiles);
-    expect(parsed.oil!.mileageAtChange, maxMiles);
-    expect(parsed.insurance!.allowanceMiles, maxMiles);
-    expect(parsed.insurance!.periodStartMileage, maxMiles);
-    expect(jsonDecode(jsonEncode(parsed.toJson())), boundaryJson());
+    final parsedCar = CarData.fromJson(boundaryJson());
+    expect(parsedCar.odometerMiles, maxMiles);
+    expect(parsedCar.oil!.mileageAtChange, maxMiles);
+    expect(parsedCar.insurance!.allowanceMiles, maxMiles);
+    expect(parsedCar.insurance!.periodStartMileage, maxMiles);
+    expect(jsonDecode(jsonEncode(parsedCar.toJson())), boundaryJson());
 
+    final parsed = AppData.single(parsedCar, dataRevision: 1);
     final dir = await Directory.systemTemp.createTemp('mycar_bounds_');
     addTearDown(() async {
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -134,12 +142,18 @@ void main() {
       if (await dir.exists()) await dir.delete(recursive: true);
     });
     final store = DataStore(dir);
-    final good = CarData.fromJson(boundaryJson());
+    final good = AppData.single(CarData.fromJson(boundaryJson()), dataRevision: 1);
     await store.save(good);
     final before = await File('${dir.path}/data.json').readAsString();
 
     await expectLater(
-      store.save(good.copyWith(odometerMiles: 10000000)),
+      store.save(AppData(
+        cars: <CarData>[
+          good.selectedCar!.copyWith(odometerMiles: 10000000),
+        ],
+        selected: 'TST101',
+        dataRevision: 2,
+      )),
       throwsFormatException,
     );
     expect(await File('${dir.path}/data.json').readAsString(), before);
@@ -170,7 +184,7 @@ void main() {
 
   testWidgets('update reading form accepts 9,999,999 and rejects 10,000,000',
       (tester) async {
-    final store = _MemoryStore(CarData.empty());
+    final store = _MemoryStore(AppData.single(CarData.blank('TST 101')));
     await pumpHome(tester, store);
 
     await tester.tap(find.byTooltip('Settings'));
@@ -182,24 +196,21 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsOneWidget);
-    expect(store.data.odometerMiles, 0);
+    expect(store.data.selectedCar!.odometerMiles, 0);
     expect(store.saveCalls, 0);
 
     await tester.enterText(find.byType(TextField), '9,999,999');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsNothing);
-    expect(store.data.odometerMiles, maxMiles);
+    expect(store.data.selectedCar!.odometerMiles, maxMiles);
     expect(store.saveCalls, 1);
     expect(find.text('9,999,999'), findsOneWidget);
   });
 
   testWidgets('oil change form accepts 9,999,999 and rejects 10,000,000',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
-      'odometerMiles': maxMiles,
-    }));
+    final store = _MemoryStore(AppData.single(_maxCar()));
     await pumpHome(tester, store);
 
     await openSettingsTile(tester, 'Oil change');
@@ -207,23 +218,20 @@ void main() {
     await tester.tap(find.text('Save oil change'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsOneWidget);
-    expect(store.data.oil, isNull);
+    expect(store.data.selectedCar!.oil, isNull);
     expect(store.saveCalls, 0);
 
     await tester.enterText(find.byType(TextField).at(1), '9,999,999');
     await tester.tap(find.text('Save oil change'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsNothing);
-    expect(store.data.oil!.mileageAtChange, maxMiles);
+    expect(store.data.selectedCar!.oil!.mileageAtChange, maxMiles);
     expect(store.saveCalls, 1);
   });
 
   testWidgets('insurance form accepts 9,999,999 and rejects 10,000,000',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(<String, dynamic>{
-      'schemaVersion': 1,
-      'odometerMiles': maxMiles,
-    }));
+    final store = _MemoryStore(AppData.single(_maxCar()));
     await pumpHome(tester, store);
 
     await openSettingsTile(tester, 'Insurance allowance');
@@ -233,14 +241,14 @@ void main() {
     await tester.tap(find.text('Save insurance'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsOneWidget);
-    expect(store.data.insurance, isNull);
+    expect(store.data.selectedCar!.insurance, isNull);
 
     await tester.enterText(find.byType(TextField).at(0), '9,999,999');
     await tester.enterText(find.byType(TextField).at(1), '10000000');
     await tester.tap(find.text('Save insurance'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsOneWidget);
-    expect(store.data.insurance, isNull);
+    expect(store.data.selectedCar!.insurance, isNull);
     expect(store.saveCalls, 0);
 
     await tester.enterText(find.byType(TextField).at(0), '9,999,999');
@@ -255,14 +263,14 @@ void main() {
     await tester.tap(find.text('Save insurance'));
     await tester.pumpAndSettle();
     expect(find.text('Miles cannot exceed 9,999,999'), findsNothing);
-    expect(store.data.insurance!.allowanceMiles, maxMiles);
-    expect(store.data.insurance!.periodStartMileage, maxMiles);
+    expect(store.data.selectedCar!.insurance!.allowanceMiles, maxMiles);
+    expect(store.data.selectedCar!.insurance!.periodStartMileage, maxMiles);
     expect(store.saveCalls, 1);
   });
 
   testWidgets('max values render derived due and limit sums as positive',
       (tester) async {
-    final store = _MemoryStore(CarData.fromJson(boundaryJson()));
+    final store = _MemoryStore(AppData.single(CarData.fromJson(boundaryJson())));
     await pumpHome(tester, store);
 
     await tester.tap(find.byIcon(Icons.expand_more).first);

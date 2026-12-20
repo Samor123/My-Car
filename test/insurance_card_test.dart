@@ -9,17 +9,19 @@ import 'package:mycar/data.dart';
 import 'package:mycar/home_screen.dart';
 
 class _MemoryStore extends DataStore {
-  _MemoryStore(this.data) : super(Directory.systemTemp);
+  _MemoryStore(CarData car) : app = AppData.single(car), super(Directory.systemTemp);
 
-  CarData data;
+  AppData app;
   int saveCalls = 0;
 
-  @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  CarData get data => app.selectedCar!;
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(app.toJson());
+
+  @override
+  Future<void> save(AppData next) async {
+    app = AppData.fromLiveJson(next.toJson());
     saveCalls++;
   }
 }
@@ -41,9 +43,7 @@ CarData _synthetic({
   DateTime? insuranceStart,
   DateTime? insuranceEnd,
 }) => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': CarData.knownSchemaVersion,
-  'exportedAt': null,
-  'plateNumber': null,
+  'plate': 'TST 101',
   'odometerMiles': odometer,
   'odometerUpdated': '2031-05-09',
   'oil': <String, dynamic>{
@@ -62,9 +62,7 @@ CarData _synthetic({
 });
 
 CarData _longData() => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': CarData.knownSchemaVersion,
-  'exportedAt': null,
-  'plateNumber': null,
+  'plate': 'TST 101',
   'odometerMiles': maxMiles,
   'odometerUpdated': '2031-12-31',
   'oil': null,
@@ -78,9 +76,7 @@ CarData _longData() => CarData.fromJson(<String, dynamic>{
 });
 
 CarData _maxLimitData() => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': CarData.knownSchemaVersion,
-  'exportedAt': null,
-  'plateNumber': null,
+  'plate': 'TST 101',
   'odometerMiles': maxMiles,
   'odometerUpdated': '2031-12-31',
   'oil': null,
@@ -313,7 +309,7 @@ void main() {
   testWidgets(
     'empty state shows plain Insurance, Not set, empty bar and no pill',
     (tester) async {
-      await _pumpHome(tester, data: CarData.empty());
+      await _pumpHome(tester, data: _synthetic(insuranceAllowance: null));
       expect(tester.takeException(), isNull);
       expect(_inIns(find.text('Insurance')), findsOneWidget);
       expect(_headerRichText(), findsNothing);
@@ -1100,6 +1096,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(store.saveCalls, 1);
       expect(store.data.odometerMiles, 55000);
+      expect(store.app.selectedCar!.odometerMiles, 55000);
       expect(find.text('55,000'), findsOneWidget);
       expect(_inIns(find.text('4,000 miles left')), findsOneWidget);
       expect(_inIns(find.text('3,000 of 7,000 miles')), findsOneWidget);

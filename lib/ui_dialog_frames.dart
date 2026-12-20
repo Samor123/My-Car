@@ -261,27 +261,32 @@ Widget _premiumFieldLabel(String text) => Text(
 
 Widget _premiumPrimaryButton({
   required String label,
-  required VoidCallback onPressed,
+  required VoidCallback? onPressed,
   IconData? icon,
 }) {
+  final enabled = onPressed != null;
   return Semantics(
     container: true,
     button: true,
-    enabled: true,
+    enabled: enabled,
     label: label,
     onTap: onPressed,
     excludeSemantics: true,
     child: Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [_premiumBlue, Color(0xff0a3d91)],
+        gradient: LinearGradient(
+          colors: enabled
+              ? const [_premiumBlue, Color(0xff0a3d91)]
+              : const [Color(0xffb6c3d9), Color(0xffa4b3cc)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(color: Color(0x33175cd3), blurRadius: 12, offset: Offset(0, 6)),
-        ],
+        boxShadow: enabled
+            ? const [
+                BoxShadow(color: Color(0x33175cd3), blurRadius: 12, offset: Offset(0, 6)),
+              ]
+            : const <BoxShadow>[],
       ),
       child: Material(
         color: Colors.transparent,

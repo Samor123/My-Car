@@ -9,34 +9,36 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    data = AppData.fromLiveJson(next.toJson());
   }
 }
 
-CarData _syntheticData() => CarData.fromJson(<String, dynamic>{
-  'schemaVersion': 1,
-  'exportedAt': null,
-  'odometerMiles': 3200,
-  'odometerUpdated': '2026-03-01',
-  'oil': <String, dynamic>{
-    'lastChangeDate': '2026-01-20',
-    'mileageAtChange': 2500,
-  },
-  'insurance': <String, dynamic>{
-    'allowanceMiles': 6000,
-    'periodStartMileage': 2000,
-    'periodStart': '2026-01-01',
-    'periodEnd': '2027-01-01',
-  },
-  'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
-});
+AppData _syntheticData() => AppData.single(
+      CarData.fromJson(<String, dynamic>{
+        'plate': 'TST 101',
+        'odometerMiles': 3200,
+        'odometerUpdated': '2026-03-01',
+        'oil': <String, dynamic>{
+          'lastChangeDate': '2026-01-20',
+          'mileageAtChange': 2500,
+        },
+        'insurance': <String, dynamic>{
+          'allowanceMiles': 6000,
+          'periodStartMileage': 2000,
+          'periodStart': '2026-01-01',
+          'periodEnd': '2027-01-01',
+        },
+        'renewals': <String, dynamic>{'mot': '2027-02-01', 'permit': null},
+      }),
+      dataRevision: 1,
+    );
 
 void _setView(WidgetTester tester) {
   tester.view.physicalSize = const Size(430, 932);
@@ -169,6 +171,8 @@ void main() {
     expectButton(find.byTooltip('Settings'), 'Settings');
     expect(find.byTooltip('Oil change'), findsNothing);
     expect(find.byTooltip('Insurance allowance'), findsNothing);
+    // The center car plate is shown on the top card, never as a Settings copy.
+    expect(find.text('TST 101'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();

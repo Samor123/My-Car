@@ -9,16 +9,23 @@ import 'package:mycar/home_screen.dart';
 class _MemoryStore extends DataStore {
   _MemoryStore(this.data) : super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    data = AppData.fromLiveJson(next.toJson());
   }
 }
+
+AppData _blankCar({DateTime? mot, DateTime? permit}) => AppData.single(
+      CarData.blank('TST 101').copyWith(
+        motRenewal: mot,
+        permitRenewal: permit,
+      ),
+    );
 
 const _expectedDateHint = 'dd / mm / yyyy';
 const _expectedHintColor = Color(0xff8a97a8);
@@ -49,9 +56,7 @@ void main() {
     final today = DateTime(now.year, now.month, now.day);
     final mot = addCalendarDays(today, 1);
     final permit = addCalendarDays(today, 2);
-    final store = _MemoryStore(
-      CarData.empty().copyWith(motRenewal: mot, permitRenewal: permit),
-    );
+    final store = _MemoryStore(_blankCar(mot: mot, permit: permit));
     await _pumpHome(tester, store);
 
     expect(find.text('1'), findsOneWidget);
@@ -66,7 +71,7 @@ void main() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final store = _MemoryStore(
-      CarData.empty().copyWith(motRenewal: addCalendarDays(today, -1)),
+      _blankCar(mot: addCalendarDays(today, -1)),
     );
     await _pumpHome(tester, store);
 
@@ -79,7 +84,7 @@ void main() {
   testWidgets('all date fields share the muted spaced placeholder', (
     tester,
   ) async {
-    final store = _MemoryStore(CarData.empty());
+    final store = _MemoryStore(_blankCar());
     await _pumpHome(tester, store);
 
     await _tapVisible(tester, find.byTooltip('Settings'));

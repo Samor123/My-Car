@@ -9,18 +9,18 @@ import 'package:mycar/home_screen.dart';
 class _GatedStore extends DataStore {
   _GatedStore() : super(Directory.systemTemp);
 
-  CarData data = CarData.empty();
+  AppData data = AppData.empty();
   final List<Completer<void>> gates = <Completer<void>>[];
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
+  Future<void> save(AppData next) async {
     final gate = Completer<void>();
     gates.add(gate);
     await gate.future;
-    data = CarData.fromJson(next.toJson());
+    data = AppData.fromLiveJson(next.toJson());
   }
 }
 
@@ -35,15 +35,16 @@ void main() {
   testWidgets('overlapping mutations serialize from latest data and keep both updates',
       (tester) async {
     final store = _GatedStore()
-      ..data = CarData(
-        schemaVersion: CarData.knownSchemaVersion,
-        exportedAt: null,
-        odometerMiles: 1200,
-        odometerUpdated: DateTime(2026, 1, 5),
-        oil: null,
-        insurance: null,
-        motRenewal: null,
-        permitRenewal: null,
+      ..data = AppData.single(
+        CarData(
+          plate: 'TST 101',
+          odometerMiles: 1200,
+          odometerUpdated: DateTime(2026, 1, 5),
+          oil: null,
+          insurance: null,
+          motRenewal: null,
+          permitRenewal: null,
+        ),
       );
     await tester.pumpWidget(MaterialApp(home: HomeScreen(store: store)));
     await tester.pumpAndSettle();
@@ -76,8 +77,9 @@ void main() {
     store.gates[1].complete();
     await tester.pumpAndSettle();
 
-    expect(store.data.odometerMiles, 1500);
-    expect(store.data.oil, isNotNull);
-    expect(store.data.oil!.mileageAtChange, 1200);
+    final car = store.data.selectedCar!;
+    expect(car.odometerMiles, 1500);
+    expect(car.oil, isNotNull);
+    expect(car.oil!.mileageAtChange, 1200);
   });
 }

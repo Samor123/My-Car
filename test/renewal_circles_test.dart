@@ -11,16 +11,16 @@ import 'package:mycar/data.dart';
 import 'package:mycar/home_screen.dart';
 
 class _MemoryStore extends DataStore {
-  _MemoryStore(this.data) : super(Directory.systemTemp);
+  _MemoryStore(CarData car) : app = AppData.single(car), super(Directory.systemTemp);
 
-  CarData data;
-
-  @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  AppData app;
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(app.toJson());
+
+  @override
+  Future<void> save(AppData next) async {
+    app = AppData.fromLiveJson(next.toJson());
   }
 }
 
@@ -49,9 +49,7 @@ DateTime _today() {
 
 CarData _synthetic(DateTime today, {DateTime? mot, DateTime? permit}) =>
     CarData.fromJson(<String, dynamic>{
-      'schemaVersion': CarData.knownSchemaVersion,
-      'exportedAt': null,
-      'plateNumber': 'SYN 42',
+      'plate': 'SYN 42',
       'odometerMiles': 54321,
       'odometerUpdated': '2031-05-09',
       'oil': <String, dynamic>{

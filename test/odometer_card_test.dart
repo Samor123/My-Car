@@ -7,34 +7,31 @@ import 'package:mycar/data.dart';
 import 'package:mycar/home_screen.dart';
 
 class _MemoryStore extends DataStore {
-  _MemoryStore(this.data) : super(Directory.systemTemp);
+  _MemoryStore(CarData car) : data = AppData.single(car), super(Directory.systemTemp);
 
-  CarData data;
+  AppData data;
   int saveCalls = 0;
 
   @override
-  Future<CarData> load() async => CarData.fromJson(data.toJson());
+  Future<AppData> load() async => AppData.fromLiveJson(data.toJson());
 
   @override
-  Future<void> save(CarData next) async {
-    data = CarData.fromJson(next.toJson());
+  Future<void> save(AppData next) async {
+    data = AppData.fromLiveJson(next.toJson());
     saveCalls++;
   }
 }
 
-// Synthetic 24-code-point plate mixing Latin, digits, spaces, a dash and
-// Arabic letters. Never a real plate from the reference or any person.
-const String _longPlate = 'AB 12-كل 90 XYZ 12345678';
+// Synthetic maximum-length plate (7 canonical characters, 8 with the space).
+const String _longPlate = 'AB CDEFG';
 
 CarData _synthetic({
   int odometer = 43210,
   String? updated = '2026-05-09',
-  String? plate = 'AB 34-CD',
+  String plate = 'AB 34CD',
 }) =>
     CarData.fromJson(<String, dynamic>{
-      'schemaVersion': CarData.knownSchemaVersion,
-      'exportedAt': null,
-      'plateNumber': plate,
+      'plate': plate,
       'odometerMiles': odometer,
       'odometerUpdated': updated,
       'oil': <String, dynamic>{
@@ -108,19 +105,19 @@ void main() {
       (tester) async {
     await _pumpHome(
       tester,
-      _MemoryStore(_synthetic(odometer: 43210, updated: '2026-05-09', plate: 'AB 34-CD')),
+      _MemoryStore(_synthetic(odometer: 43210, updated: '2026-05-09', plate: 'AB 34CD')),
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Odometer'), findsOneWidget);
     expect(find.text('43,210'), findsOneWidget);
     expect(find.text('miles'), findsOneWidget);
     expect(find.text('Updated 09/05/2026'), findsOneWidget);
-    expect(find.text('AB 34-CD'), findsOneWidget);
+    expect(find.text('AB 34CD'), findsOneWidget);
     expect(_odometerCard(), findsOneWidget);
 
     await _pumpHome(
       tester,
-      _MemoryStore(_synthetic(odometer: 7654, updated: '2027-01-02', plate: 'TR 56-EF')),
+      _MemoryStore(_synthetic(odometer: 7654, updated: '2027-01-02', plate: 'TR 56EF')),
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Odometer'), findsOneWidget);
@@ -129,79 +126,67 @@ void main() {
     expect(find.text('miles'), findsOneWidget);
     expect(find.text('Updated 02/01/2027'), findsOneWidget);
     expect(find.text('Updated 09/05/2026'), findsNothing);
-    expect(find.text('TR 56-EF'), findsOneWidget);
-    expect(find.text('AB 34-CD'), findsNothing);
+    expect(find.text('TR 56EF'), findsOneWidget);
+    expect(find.text('AB 34CD'), findsNothing);
   });
 
-  testWidgets('empty state shows 0, miles and Updated — with no plate placeholder',
+  testWidgets('empty figures show 0, miles and Updated — with the car plate',
       (tester) async {
-    await _pumpHome(tester, _MemoryStore(CarData.empty()));
+    await _pumpHome(
+      tester,
+      _MemoryStore(_synthetic(odometer: 0, updated: null, plate: 'TST 101')),
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('Odometer'), findsOneWidget);
     expect(find.text('0'), findsOneWidget);
     expect(find.text('miles'), findsOneWidget);
     expect(find.text('Updated —'), findsOneWidget);
+    expect(find.text('TST 101'), findsOneWidget);
     expect(_odometerCard(), findsOneWidget);
-
-    // All other sections populated: an unset plate must add no text at all.
-    await _pumpHome(tester, _MemoryStore(_synthetic(plate: null)));
-    expect(tester.takeException(), isNull);
-    expect(find.text('Not set'), findsNothing);
-    expect(find.textContaining('AB 34'), findsNothing);
   });
 
-  testWidgets('plate appears only when set and never shifts card, heading or neighbours',
+  testWidgets('changing the plate never shifts card, heading or neighbours',
       (tester) async {
     final card = _odometerCard();
     final bars = find.byType(LinearProgressIndicator);
 
-    await _pumpHome(tester, _MemoryStore(_synthetic(plate: null)));
-    final unsetCard = tester.getRect(card);
-    final unsetHeading = tester.getTopLeft(find.text('Odometer'));
-    final unsetOil = tester.getTopLeft(find.text('Oil change'));
+    await _pumpHome(tester, _MemoryStore(_synthetic(plate: 'AB 34CD')));
+    final firstCard = tester.getRect(card);
+    final firstHeading = tester.getTopLeft(find.text('Odometer'));
+    final firstOil = tester.getTopLeft(find.text('Oil change'));
     expect(bars, findsNWidgets(2));
-    final unsetOilBar = tester.getTopLeft(bars.first);
-    final unsetInsBar = tester.getTopLeft(bars.last);
+    final firstOilBar = tester.getTopLeft(bars.first);
+    final firstInsBar = tester.getTopLeft(bars.last);
     final rings = _renewalRing();
     expect(rings, findsNWidgets(2));
-    final unsetRing = tester.getTopLeft(rings.first);
-    expect(find.text('AB 34-CD'), findsNothing);
+    final firstRing = tester.getTopLeft(rings.first);
+    expect(find.text('AB 34CD'), findsOneWidget);
 
-    await _pumpHome(tester, _MemoryStore(_synthetic(plate: 'AB 34-CD')));
-    expect(find.text('AB 34-CD'), findsOneWidget);
-    expect(tester.getRect(card), unsetCard);
-    expect(tester.getTopLeft(find.text('Odometer')), unsetHeading);
-    expect(tester.getTopLeft(find.text('Oil change')), unsetOil);
-    expect(tester.getTopLeft(bars.first), unsetOilBar);
-    expect(tester.getTopLeft(bars.last), unsetInsBar);
-    expect(tester.getTopLeft(_renewalRing().first), unsetRing);
+    await _pumpHome(tester, _MemoryStore(_synthetic(plate: 'ZZ 99XY')));
+    expect(find.text('ZZ 99XY'), findsOneWidget);
+    expect(tester.getRect(card), firstCard);
+    expect(tester.getTopLeft(find.text('Odometer')), firstHeading);
+    expect(tester.getTopLeft(find.text('Oil change')), firstOil);
+    expect(tester.getTopLeft(bars.first), firstOilBar);
+    expect(tester.getTopLeft(bars.last), firstInsBar);
+    expect(tester.getTopLeft(_renewalRing().first), firstRing);
 
-    final plateRect = tester.getRect(find.text('AB 34-CD'));
+    final plateRect = tester.getRect(find.text('ZZ 99XY'));
     final headingRect = tester.getRect(find.text('Odometer'));
     final numberRect = tester.getRect(find.text('43,210'));
     final milesRect = tester.getRect(find.text('miles'));
-    expect(plateRect.left, greaterThanOrEqualTo(unsetCard.left));
-    expect(plateRect.right, lessThanOrEqualTo(unsetCard.right));
-    expect(plateRect.top, greaterThanOrEqualTo(unsetCard.top));
-    expect(plateRect.bottom, lessThanOrEqualTo(unsetCard.bottom));
+    expect(plateRect.left, greaterThanOrEqualTo(firstCard.left));
+    expect(plateRect.right, lessThanOrEqualTo(firstCard.right));
+    expect(plateRect.top, greaterThanOrEqualTo(firstCard.top));
+    expect(plateRect.bottom, lessThanOrEqualTo(firstCard.bottom));
     expect(plateRect.overlaps(headingRect), isFalse);
     expect(plateRect.overlaps(numberRect), isFalse);
     expect(plateRect.overlaps(milesRect), isFalse);
-
-    await _pumpHome(
-      tester,
-      _MemoryStore(_synthetic(plate: 'AB 34-CD').copyWith(clearPlateNumber: true)),
-    );
-    expect(find.text('AB 34-CD'), findsNothing);
-    expect(tester.getRect(card), unsetCard);
-    expect(tester.getTopLeft(find.text('Odometer')), unsetHeading);
-    expect(tester.getTopLeft(bars.first), unsetOilBar);
-    expect(tester.getTopLeft(bars.last), unsetInsBar);
   });
 
   testWidgets('long values render without overflow at narrow, scaled and tablet widths',
       (tester) async {
-    expect(_longPlate.runes.length, 24);
+    expect(_longPlate.runes.length, 8);
     final maxData = _synthetic(
       odometer: maxMiles,
       updated: '2026-12-31',
@@ -343,7 +328,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(store.saveCalls, 1);
-    expect(store.data.odometerMiles, 50000);
+    expect(store.data.selectedCar!.odometerMiles, 50000);
     expect(find.text('50,000'), findsOneWidget);
     expect(find.text('Updated ${fmtDate(DateTime.now())}'), findsOneWidget);
   });

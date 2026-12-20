@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'calc.dart';
@@ -13,6 +14,7 @@ part 'ui_oil_card.dart';
 part 'ui_insurance_card.dart';
 part 'ui_renewal_circles.dart';
 part 'ui_shared.dart';
+part 'ui_plate_page.dart';
 part 'ui_dialog_frames.dart';
 part 'ui_dialogs_forms.dart';
 part 'ui_dialogs_settings.dart';
@@ -25,6 +27,10 @@ String todayIso() {
 
 String _loadFailureMessage(Object error) {
   if (error is FormatException) {
+    final msg = error.message.toString().trim();
+    if (msg.startsWith('Unsupported schema version')) {
+      return 'The saved data file was created by a newer version of My Car. It has not been changed. Retry, or restore a valid backup.';
+    }
     return 'The saved data file is damaged or from a newer version. It has not been changed. Retry, or restore a valid backup.';
   }
   return 'The saved data file could not be opened. It has not been changed. Retry, or restore a valid backup.';
@@ -49,7 +55,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  CarData _data = CarData.empty();
+  AppData _data = AppData.empty();
   bool _loading = true;
   String? _loadError;
   _PersistenceStatus _persistence = _PersistenceStatus.loaded;
@@ -109,7 +115,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _saveQueue = Future<void>.value();
 
   Future<void> _enqueueSave(
-    CarData Function(CarData current) transform, {
+    AppData Function(AppData current) transform, {
     bool allowWhileLoadError = false,
   }) {
     final previous = _saveQueue;
@@ -123,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _runSave(
     Future<void> previous,
-    CarData Function(CarData current) transform,
+    AppData Function(AppData current) transform,
     bool allowWhileLoadError,
   ) async {
     await previous;
@@ -158,10 +164,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showSettings() async {
     if (_loadError != null) return;
+    if (_data.selectedCar == null) return;
     final action = await showDialog<_SettingsAction>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => const _SettingsDialog(),
+      builder: (_) => _SettingsDialog(
+        hasSelectedCar: _data.selectedCar != null,
+      ),
     );
     if (action == null || !mounted) return;
     if (action == _SettingsAction.numberPlate) {
@@ -179,39 +188,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _showNumberPlate() async {
-    if (_loadError != null) return;
-    final result = await showDialog<_NumberPlateResult>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _NumberPlateDialog(plateNumber: _data.plateNumber),
-    );
-    if (result == null || !mounted) return;
+  Future<bool> _addPlate(String display) async {
     try {
-      await _enqueueSave((current) {
-        if (result.plateNumber == null) {
-          return current.copyWith(clearPlateNumber: true);
-        }
-        return current.copyWith(plateNumber: result.plateNumber);
-      });
+      await _enqueueSave((current) => current.addCar(display));
+      return true;
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
+      return false;
     }
+  }
+
+  Future<void> _showNumberPlate() async {
+    if (_loadError != null) return;
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _NumberPlateDialog(data: _data, onAdd: _addPlate),
+    );
   }
 
   Future<void> _showUpdateReading() async {
     if (_loadError != null) return;
+    final car = _data.selectedCar;
+    if (car == null) return;
     final newOdo = await showDialog<int>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _UpdateReadingDialog(data: _data),
+      builder: (_) => _UpdateReadingDialog(data: car),
     );
     if (newOdo == null || !mounted) return;
     try {
       await _enqueueSave((current) {
-        final different = newOdo != current.odometerMiles;
-        final updated = different ? _today : current.odometerUpdated;
-        return current.copyWith(odometerMiles: newOdo, odometerUpdated: updated);
+        final currentCar = current.selectedCar;
+        if (currentCar == null) {
+          throw const FormatException('That car is no longer available');
+        }
+        final different = newOdo != currentCar.odometerMiles;
+        final updated = different ? _today : currentCar.odometerUpdated;
+        return current.updateCar(
+          currentCar.canonicalPlate,
+          (c) => c.copyWith(odometerMiles: newOdo, odometerUpdated: updated),
+        );
       });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
@@ -220,23 +237,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showOilForm() async {
     if (_loadError != null) return;
+    final car = _data.selectedCar;
+    if (car == null) return;
     final result = await showDialog<_OilFormResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (_) => _OilChangeDialog(
-        currentOdometer: _data.odometerMiles,
+        currentOdometer: car.odometerMiles,
         today: _today,
-        oil: _data.oil,
+        oil: car.oil,
       ),
     );
     if (result == null || !mounted) return;
     try {
-      await _enqueueSave((current) => current.copyWith(
+      await _enqueueSave((current) {
+        final currentCar = current.selectedCar;
+        if (currentCar == null) {
+          throw const FormatException('That car is no longer available');
+        }
+        return current.updateCar(
+          currentCar.canonicalPlate,
+          (c) => c.copyWith(
             oil: OilData(
               lastChangeDate: result.date,
               mileageAtChange: result.mileageAtChange,
             ),
-          ));
+          ),
+        );
+      });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -244,25 +272,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showInsuranceForm() async {
     if (_loadError != null) return;
+    final car = _data.selectedCar;
+    if (car == null) return;
     final result = await showDialog<_InsuranceFormResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (_) => InsuranceSetupDialog(
-        currentOdometer: _data.odometerMiles,
+        currentOdometer: car.odometerMiles,
         today: _today,
-        insurance: _data.insurance,
+        insurance: car.insurance,
       ),
     );
     if (result == null || !mounted) return;
     try {
-      await _enqueueSave((current) => current.copyWith(
+      await _enqueueSave((current) {
+        final currentCar = current.selectedCar;
+        if (currentCar == null) {
+          throw const FormatException('That car is no longer available');
+        }
+        return current.updateCar(
+          currentCar.canonicalPlate,
+          (c) => c.copyWith(
             insurance: InsuranceData(
               allowanceMiles: result.allowanceMiles,
               periodStartMileage: result.periodStartMileage,
               periodStart: result.periodStart,
               periodEnd: result.periodEnd,
             ),
-          ));
+          ),
+        );
+      });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
     }
@@ -270,30 +309,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _showRenewalForm() async {
     if (_loadError != null) return;
+    final car = _data.selectedCar;
+    if (car == null) return;
     final result = await showDialog<_RenewalDatesResult>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _RenewalDatesDialog(
         today: _today,
-        motRenewal: _data.motRenewal,
-        permitRenewal: _data.permitRenewal,
+        motRenewal: car.motRenewal,
+        permitRenewal: car.permitRenewal,
       ),
     );
     if (result == null || !mounted) return;
     try {
       await _enqueueSave((current) {
-        CarData newData = current;
-        if (result.motRenewal == null) {
-          newData = newData.copyWith(clearMot: true);
-        } else {
-          newData = newData.copyWith(motRenewal: result.motRenewal);
+        final currentCar = current.selectedCar;
+        if (currentCar == null) {
+          throw const FormatException('That car is no longer available');
         }
-        if (result.permitRenewal == null) {
-          newData = newData.copyWith(clearPermit: true);
-        } else {
-          newData = newData.copyWith(permitRenewal: result.permitRenewal);
-        }
-        return newData;
+        return current.updateCar(currentCar.canonicalPlate, (c) {
+          CarData newCar = c;
+          if (result.motRenewal == null) {
+            newCar = newCar.copyWith(clearMot: true);
+          } else {
+            newCar = newCar.copyWith(motRenewal: result.motRenewal);
+          }
+          if (result.permitRenewal == null) {
+            newCar = newCar.copyWith(clearPermit: true);
+          } else {
+            newCar = newCar.copyWith(permitRenewal: result.permitRenewal);
+          }
+          return newCar;
+        });
       });
     } catch (e) {
       _snack(_saveFailureMessage(e), error: true);
@@ -322,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     try {
       final iso = todayIso();
-      final exportData = _data.copyWith(schemaVersion: CarData.knownSchemaVersion, exportedAt: iso);
+      final exportData = BackupData(data: _data, exportedAt: iso);
       final json = exportData.toJson();
       final encoded = _encodeJson(json);
       final name = 'mycar-backup-$iso.json';
@@ -359,7 +406,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _snack('Restore cancelled');
         return;
       }
-      CarData? backup;
+      BackupData? backup;
       String? invalidReason;
       Object? decoded;
       try {
@@ -369,7 +416,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       if (invalidReason == null) {
         try {
-          backup = CarData.fromJson(decoded);
+          backup = BackupData.fromJson(decoded);
         } on FormatException catch (e) {
           final msg = e.message.toString().trim();
           invalidReason = msg.isEmpty ? 'The backup file is not valid.' : msg;
@@ -397,7 +444,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       if (confirm != true) return;
       try {
-        await _enqueueSave((_) => backup!, allowWhileLoadError: true);
+        await _enqueueSave(
+          (current) => current.restoreFromBackup(backup!),
+          allowWhileLoadError: true,
+        );
         if (mounted) _snack('Restored');
       } catch (_) {
         if (mounted) {
@@ -419,7 +469,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final today = _today;
-    final data = _data;
+    final data = _data.selectedCar;
+    if (_loadError == null && data == null) {
+      return _ForcedPlatePage(
+        data: _data,
+        onAdd: _addPlate,
+        onRestore: _restoreBackup,
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xfff4f6fa),
@@ -477,29 +534,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: _loadError != null
             ? _loadErrorView(_loadError!)
-            : SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 4),
-                    _odometerPanel(data, today),
-                    const SizedBox(height: 20),
-                    _oilCard(data, today),
-                    const SizedBox(height: 12),
-                    _insuranceCard(data, today),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(child: _renewalCircle('MOT Renewal', data.motRenewal, today)),
-                        const SizedBox(width: 12),
-                        Expanded(child: _renewalCircle('Permit Renewal', data.permitRenewal, today)),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
+            : _homeBody(data!, today),
+      ),
+    );
+  }
+
+  Widget _homeBody(CarData data, DateTime today) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 4),
+          _odometerPanel(data, today),
+          const SizedBox(height: 20),
+          _oilCard(data, today),
+          const SizedBox(height: 12),
+          _insuranceCard(data, today),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(child: _renewalCircle('MOT Renewal', data.motRenewal, today)),
+              const SizedBox(width: 12),
+              Expanded(child: _renewalCircle('Permit Renewal', data.permitRenewal, today)),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
       ),
     );
   }

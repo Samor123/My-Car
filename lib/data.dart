@@ -6,8 +6,139 @@ import 'dart:io';
 /// range: oil due <= 10,004,999 and insurance limit <= 19,999,998.
 const int maxMiles = 9999999;
 
-/// Maximum length of a stored number plate, measured in Unicode code points.
-const int maxPlateLength = 24;
+/// Maximum number of cars (plates) the app can hold.
+const int maxCars = 3;
+
+/// Upper bound for the root data revision counter.
+const int maxDataRevision = 999999999;
+
+/// Reason a plate cannot be added, in the order the form displays it.
+enum PlateIssue {
+  empty,
+  duplicate,
+  maxCarsReached,
+  disallowedCharacters,
+  length;
+
+  String get message => switch (this) {
+    PlateIssue.empty => 'Enter a plate number',
+    PlateIssue.duplicate => 'This plate is already added',
+    PlateIssue.maxCarsReached => 'You can add up to 3 cars',
+    PlateIssue.disallowedCharacters =>
+      'Use only Latin letters, digits and one space',
+    PlateIssue.length =>
+      'Plate must be 2 to 7 characters, up to 8 with a space',
+  };
+}
+
+/// Result of checking raw plate input.
+class PlateCheck {
+  final String? display;
+  final String? canonical;
+  final PlateIssue? issue;
+
+  const PlateCheck.valid(this.display, this.canonical) : issue = null;
+
+  const PlateCheck.invalid(this.issue) : display = null, canonical = null;
+
+  bool get isValid => issue == null;
+}
+
+/// Single shared plate identity rule set used by parsing, saving and forms.
+class PlateNumber {
+  static const int minLength = 2;
+  static const int maxLength = 7;
+  static const int maxDisplayLength = 8;
+
+  /// Checks raw input. When [allowTrailingSpace] is true (while the field is
+  /// being edited) edge ASCII spaces are ignored because they are trimmed at
+  /// save time; internal spacing rules are always enforced.
+  static PlateCheck checkInput(String raw, {bool allowTrailingSpace = false}) {
+    final candidate = allowTrailingSpace ? _trimAsciiSpaces(raw) : raw;
+    if (candidate.isEmpty) {
+      return const PlateCheck.invalid(PlateIssue.empty);
+    }
+    var spaceCount = 0;
+    var spaceIndex = -1;
+    for (var i = 0; i < candidate.length; i++) {
+      final c = candidate.codeUnitAt(i);
+      final isDigit = c >= 0x30 && c <= 0x39;
+      final isUpper = c >= 0x41 && c <= 0x5A;
+      final isLower = c >= 0x61 && c <= 0x7A;
+      if (c == 0x20) {
+        spaceCount++;
+        spaceIndex = i;
+      } else if (!isDigit && !isUpper && !isLower) {
+        return const PlateCheck.invalid(PlateIssue.disallowedCharacters);
+      }
+    }
+    if (spaceCount > 1) {
+      return const PlateCheck.invalid(PlateIssue.disallowedCharacters);
+    }
+    if (spaceCount == 1) {
+      final len = candidate.length;
+      if (spaceIndex == 0 ||
+          spaceIndex == len - 1 ||
+          spaceIndex == 1 ||
+          spaceIndex == len - 2) {
+        return const PlateCheck.invalid(PlateIssue.disallowedCharacters);
+      }
+    }
+    final display = _asciiUpper(candidate);
+    final canonical = display.replaceAll(' ', '');
+    if (canonical.length < minLength ||
+        canonical.length > maxLength ||
+        display.length > maxDisplayLength) {
+      return const PlateCheck.invalid(PlateIssue.length);
+    }
+    return PlateCheck.valid(display, canonical);
+  }
+
+  /// Trims ASCII spaces at both ends, validates and returns the display form.
+  static String normalize(Object? raw) {
+    if (raw is! String) {
+      throw const FormatException('Plate must be a string');
+    }
+    final trimmed = _trimAsciiSpaces(raw);
+    if (trimmed.isEmpty) {
+      throw FormatException(PlateIssue.empty.message);
+    }
+    final check = checkInput(trimmed);
+    if (!check.isValid) {
+      throw FormatException(check.issue!.message);
+    }
+    return check.display!;
+  }
+
+  /// Canonical identity: uppercase letters and digits without the space.
+  static String canonicalOf(String display) =>
+      _asciiUpper(display.replaceAll(' ', ''));
+
+  /// Uppercases ASCII letters immediately while typing, leaving other
+  /// characters untouched so invalid input is rejected rather than converted.
+  static String uppercaseForInput(String input) => _asciiUpper(input);
+
+  static String _trimAsciiSpaces(String raw) {
+    var start = 0;
+    var end = raw.length;
+    while (start < end && raw.codeUnitAt(start) == 0x20) {
+      start++;
+    }
+    while (end > start && raw.codeUnitAt(end - 1) == 0x20) {
+      end--;
+    }
+    return raw.substring(start, end);
+  }
+
+  static String _asciiUpper(String input) {
+    final units = input.codeUnits.toList(growable: false);
+    final out = List<int>.generate(units.length, (i) {
+      final c = units[i];
+      return (c >= 0x61 && c <= 0x7A) ? c - 0x20 : c;
+    });
+    return String.fromCharCodes(out);
+  }
+}
 
 /// A date-only value. All dates in the app are dates only.
 
@@ -15,21 +146,16 @@ class OilData {
   final DateTime lastChangeDate;
   final int mileageAtChange;
 
-  const OilData({
-    required this.lastChangeDate,
-    required this.mileageAtChange,
-  });
+  const OilData({required this.lastChangeDate, required this.mileageAtChange});
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'lastChangeDate': _iso(lastChangeDate),
-        'mileageAtChange': mileageAtChange,
-      };
+    'lastChangeDate': _iso(lastChangeDate),
+    'mileageAtChange': mileageAtChange,
+  };
 
   static OilData fromJson(Object? raw) {
-    if (raw is! Map) {
-      throw const FormatException('Oil data must be an object');
-    }
-    final m = Map<String, dynamic>.from(raw);
+    final m = _requireObject(raw, 'oil');
+    _requireExactKeys(m, const {'lastChangeDate', 'mileageAtChange'}, 'oil');
     final date = _parseIsoDate(m['lastChangeDate'], 'oil.lastChangeDate');
     final miles = _parseNonNegInt(m['mileageAtChange'], 'oil.mileageAtChange');
     return OilData(lastChangeDate: date, mileageAtChange: miles);
@@ -50,19 +176,28 @@ class InsuranceData {
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'allowanceMiles': allowanceMiles,
-        'periodStartMileage': periodStartMileage,
-        'periodStart': _iso(periodStart),
-        'periodEnd': _iso(periodEnd),
-      };
+    'allowanceMiles': allowanceMiles,
+    'periodStartMileage': periodStartMileage,
+    'periodStart': _iso(periodStart),
+    'periodEnd': _iso(periodEnd),
+  };
 
   static InsuranceData fromJson(Object? raw) {
-    if (raw is! Map) {
-      throw const FormatException('Insurance data must be an object');
-    }
-    final m = Map<String, dynamic>.from(raw);
-    final allowance = _parsePositiveInt(m['allowanceMiles'], 'insurance.allowanceMiles');
-    final startMiles = _parseNonNegInt(m['periodStartMileage'], 'insurance.periodStartMileage');
+    final m = _requireObject(raw, 'insurance');
+    _requireExactKeys(m, const {
+      'allowanceMiles',
+      'periodStartMileage',
+      'periodStart',
+      'periodEnd',
+    }, 'insurance');
+    final allowance = _parsePositiveInt(
+      m['allowanceMiles'],
+      'insurance.allowanceMiles',
+    );
+    final startMiles = _parseNonNegInt(
+      m['periodStartMileage'],
+      'insurance.periodStartMileage',
+    );
     final start = _parseIsoDate(m['periodStart'], 'insurance.periodStart');
     final end = _parseIsoDate(m['periodEnd'], 'insurance.periodEnd');
     if (dayNumber(end) <= dayNumber(start)) {
@@ -77,12 +212,9 @@ class InsuranceData {
   }
 }
 
+/// One car: its plate in display form and its own independent figures.
 class CarData {
-  static const int knownSchemaVersion = 1;
-
-  final int schemaVersion;
-  final String? exportedAt;
-  final String? plateNumber;
+  final String plate;
   final int odometerMiles;
   final DateTime? odometerUpdated;
   final OilData? oil;
@@ -91,9 +223,7 @@ class CarData {
   final DateTime? permitRenewal;
 
   const CarData({
-    required this.schemaVersion,
-    required this.exportedAt,
-    this.plateNumber,
+    required this.plate,
     required this.odometerMiles,
     required this.odometerUpdated,
     required this.oil,
@@ -102,23 +232,21 @@ class CarData {
     required this.permitRenewal,
   });
 
-  static CarData empty() => const CarData(
-        schemaVersion: knownSchemaVersion,
-        exportedAt: null,
-        odometerMiles: 0,
-        odometerUpdated: null,
-        oil: null,
-        insurance: null,
-        motRenewal: null,
-        permitRenewal: null,
-      );
+  /// A new empty car with only its plate set.
+  factory CarData.blank(String plate) => CarData(
+    plate: PlateNumber.normalize(plate),
+    odometerMiles: 0,
+    odometerUpdated: null,
+    oil: null,
+    insurance: null,
+    motRenewal: null,
+    permitRenewal: null,
+  );
+
+  String get canonicalPlate => PlateNumber.canonicalOf(plate);
 
   CarData copyWith({
-    int? schemaVersion,
-    String? exportedAt,
-    bool clearExportedAt = false,
-    String? plateNumber,
-    bool clearPlateNumber = false,
+    String? plate,
     int? odometerMiles,
     DateTime? odometerUpdated,
     bool clearOdometerUpdated = false,
@@ -132,11 +260,11 @@ class CarData {
     bool clearPermit = false,
   }) {
     return CarData(
-      schemaVersion: schemaVersion ?? this.schemaVersion,
-      exportedAt: clearExportedAt ? null : (exportedAt ?? this.exportedAt),
-      plateNumber: clearPlateNumber ? null : (plateNumber ?? this.plateNumber),
+      plate: plate ?? this.plate,
       odometerMiles: odometerMiles ?? this.odometerMiles,
-      odometerUpdated: clearOdometerUpdated ? null : (odometerUpdated ?? this.odometerUpdated),
+      odometerUpdated: clearOdometerUpdated
+          ? null
+          : (odometerUpdated ?? this.odometerUpdated),
       oil: clearOil ? null : (oil ?? this.oil),
       insurance: clearInsurance ? null : (insurance ?? this.insurance),
       motRenewal: clearMot ? null : (motRenewal ?? this.motRenewal),
@@ -145,71 +273,53 @@ class CarData {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'schemaVersion': schemaVersion,
-        'exportedAt': exportedAt,
-        'plateNumber': plateNumber,
-        'odometerMiles': odometerMiles,
-        'odometerUpdated': odometerUpdated == null ? null : _iso(odometerUpdated!),
-        'oil': oil?.toJson(),
-        'insurance': insurance?.toJson(),
-        'renewals': <String, dynamic>{
-          'mot': motRenewal == null ? null : _iso(motRenewal!),
-          'permit': permitRenewal == null ? null : _iso(permitRenewal!),
-        },
-      };
+    'plate': plate,
+    'odometerMiles': odometerMiles,
+    'odometerUpdated': odometerUpdated == null ? null : _iso(odometerUpdated!),
+    'oil': oil?.toJson(),
+    'insurance': insurance?.toJson(),
+    'renewals': <String, dynamic>{
+      'mot': motRenewal == null ? null : _iso(motRenewal!),
+      'permit': permitRenewal == null ? null : _iso(permitRenewal!),
+    },
+  };
 
   static CarData fromJson(Object? raw) {
-    if (raw is! Map) {
-      throw const FormatException('Backup must be a JSON object');
-    }
-    final m = Map<String, dynamic>.from(raw);
-
-    final sv = m['schemaVersion'];
-    if (sv is! int) {
-      throw const FormatException('schemaVersion must be an integer');
-    }
-    if (sv > knownSchemaVersion) {
-      throw FormatException('Unsupported schema version $sv');
-    }
-    if (sv < 1) {
-      throw FormatException('Unsupported schema version $sv');
-    }
-
-    final exportedAt = _parseIsoDateOrNull(m['exportedAt'], 'exportedAt');
-    final plateNumber = normalizePlateNumber(m['plateNumber']);
+    final m = _requireObject(raw, 'Car');
+    _requireExactKeys(m, const {
+      'plate',
+      'odometerMiles',
+      'odometerUpdated',
+      'oil',
+      'insurance',
+      'renewals',
+    }, 'Car');
+    final plate = PlateNumber.normalize(m['plate']);
     final odometer = _parseNonNegInt(m['odometerMiles'], 'odometerMiles');
-    final updated = _parseIsoDateOrNull(m['odometerUpdated'], 'odometerUpdated');
+    final updated = _parseIsoDateOrNull(
+      m['odometerUpdated'],
+      'odometerUpdated',
+    );
 
     final oilRaw = m['oil'];
     final OilData? oil = oilRaw == null ? null : OilData.fromJson(oilRaw);
 
     final insRaw = m['insurance'];
-    final InsuranceData? insurance = insRaw == null ? null : InsuranceData.fromJson(insRaw);
-
-    // cross-field validation: odometer never below oil-change or insurance-start reading
-    if (oil != null && odometer < oil.mileageAtChange) {
-      throw const FormatException('Odometer is below the oil-change reading');
-    }
-    if (insurance != null && odometer < insurance.periodStartMileage) {
-      throw const FormatException('Odometer is below the insurance start reading');
-    }
+    final InsuranceData? insurance = insRaw == null
+        ? null
+        : InsuranceData.fromJson(insRaw);
 
     final renewalsRaw = m['renewals'];
-    DateTime? mot;
-    DateTime? permit;
-    if (renewalsRaw != null) {
-      if (renewalsRaw is! Map) {
-        throw const FormatException('renewals must be an object');
-      }
-      final r = Map<String, dynamic>.from(renewalsRaw);
-      mot = _parseIsoDateOrNull(r['mot'], 'renewals.mot');
-      permit = _parseIsoDateOrNull(r['permit'], 'renewals.permit');
+    if (renewalsRaw == null) {
+      throw const FormatException('renewals is required');
     }
+    final r = _requireObject(renewalsRaw, 'renewals');
+    _requireExactKeys(r, const {'mot', 'permit'}, 'renewals');
+    final mot = _parseIsoDateOrNull(r['mot'], 'renewals.mot');
+    final permit = _parseIsoDateOrNull(r['permit'], 'renewals.permit');
 
-    return CarData(
-      schemaVersion: sv,
-      exportedAt: exportedAt == null ? null : _iso(exportedAt),
-      plateNumber: plateNumber,
+    final car = CarData(
+      plate: plate,
       odometerMiles: odometer,
       odometerUpdated: updated,
       oil: oil,
@@ -217,30 +327,33 @@ class CarData {
       motRenewal: mot,
       permitRenewal: permit,
     );
+    car.validateFields();
+    return car;
   }
 
-  /// Normalizes and validates the optional number plate.
-  ///
-  /// A missing or null value is unset. Non-string JSON values and raw control
-  /// characters are rejected before trimming; outer whitespace is trimmed and
-  /// an empty result clears the plate. Internal spacing, dashes, case and
-  /// non-ASCII letters are preserved. Length is limited in Unicode code points.
-  static String? normalizePlateNumber(Object? raw) {
-    if (raw == null) return null;
-    if (raw is! String) {
-      throw const FormatException('Number plate must be a string');
-    }
-    for (final unit in raw.codeUnits) {
-      if (unit <= 0x1f || unit == 0x7f) {
-        throw const FormatException('Number plate must be a single line');
+  /// Cross-field and numeric validation for a car record.
+  void validateFields() {
+    _requireMileRange(odometerMiles, 'odometerMiles');
+    final oilData = oil;
+    if (oilData != null) {
+      _requireMileRange(oilData.mileageAtChange, 'oil.mileageAtChange');
+      if (odometerMiles < oilData.mileageAtChange) {
+        throw const FormatException('Odometer is below the oil-change reading');
       }
     }
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    if (trimmed.runes.length > maxPlateLength) {
-      throw const FormatException('Number plate cannot exceed 24 characters');
+    final ins = insurance;
+    if (ins != null) {
+      _requirePositiveRange(ins.allowanceMiles, 'insurance.allowanceMiles');
+      _requireMileRange(ins.periodStartMileage, 'insurance.periodStartMileage');
+      if (odometerMiles < ins.periodStartMileage) {
+        throw const FormatException(
+          'Odometer is below the insurance start reading',
+        );
+      }
+      if (dayNumber(ins.periodEnd) <= dayNumber(ins.periodStart)) {
+        throw const FormatException('Insurance period end must be after start');
+      }
     }
-    return trimmed;
   }
 
   /// Validation helpers used by forms. Throw [FormatException] on failure.
@@ -282,7 +395,8 @@ class CarData {
       throw const FormatException('Date must be DD/MM/YYYY');
     }
     final dt = DateTime.tryParse(
-        '${y.toString().padLeft(4, '0')}-${mo.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}');
+      '${y.toString().padLeft(4, '0')}-${mo.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}',
+    );
     if (dt == null) {
       throw const FormatException('Invalid date');
     }
@@ -293,13 +407,363 @@ class CarData {
     return DateTime(dt.year, dt.month, dt.day);
   }
 
-  static void requireInsuranceValid(int allowance, DateTime start, DateTime end) {
+  static void requireInsuranceValid(
+    int allowance,
+    DateTime start,
+    DateTime end,
+  ) {
     if (allowance <= 0) {
       throw const FormatException('Allowance must be above zero');
     }
     if (dayNumber(end) <= dayNumber(start)) {
       throw const FormatException('Insurance end must be after start');
     }
+  }
+}
+
+/// The whole data model: ordered cars, selected canonical identity and the
+/// root revision counter. Live files also carry `type: "live"`.
+class AppData {
+  static const int knownSchemaVersion = 2;
+  static const String liveType = 'live';
+  static const String backupType = 'backup';
+
+  final List<CarData> cars;
+  final String? selected;
+  final int dataRevision;
+
+  AppData({
+    required List<CarData> cars,
+    required this.selected,
+    required this.dataRevision,
+  }) : cars = List<CarData>.unmodifiable(cars);
+
+  factory AppData.empty() =>
+      AppData(cars: const <CarData>[], selected: null, dataRevision: 0);
+
+  /// Wraps one car as the selected entry (convenience for callers/tests).
+  factory AppData.single(CarData car, {int dataRevision = 0}) {
+    final normalized = CarData.fromJson(car.toJson());
+    final app = AppData(
+      cars: <CarData>[normalized],
+      selected: normalized.canonicalPlate,
+      dataRevision: dataRevision,
+    );
+    app.validateInvariants();
+    return app;
+  }
+
+  CarData? get selectedCar {
+    final id = selected;
+    if (id == null) return null;
+    for (final car in cars) {
+      if (car.canonicalPlate == id) return car;
+    }
+    return null;
+  }
+
+  CarData? carWithCanonical(String canonical) {
+    for (final car in cars) {
+      if (car.canonicalPlate == canonical) return car;
+    }
+    return null;
+  }
+
+  bool get isEmpty => cars.isEmpty;
+
+  AppData copyWith({
+    List<CarData>? cars,
+    String? selected,
+    bool clearSelected = false,
+    int? dataRevision,
+  }) {
+    return AppData(
+      cars: cars ?? this.cars,
+      selected: clearSelected ? null : (selected ?? this.selected),
+      dataRevision: dataRevision ?? this.dataRevision,
+    );
+  }
+
+  void validateInvariants() {
+    if (dataRevision < 0 || dataRevision > maxDataRevision) {
+      throw const FormatException(
+        'dataRevision must be between 0 and 999,999,999',
+      );
+    }
+    if (cars.length > maxCars) {
+      throw const FormatException('At most 3 cars are allowed');
+    }
+    final seen = <String>{};
+    for (final car in cars) {
+      final plate = PlateNumber.normalize(car.plate);
+      final canonical = PlateNumber.canonicalOf(plate);
+      if (!seen.add(canonical)) {
+        throw const FormatException('Duplicate plate');
+      }
+      car.validateFields();
+    }
+    if (cars.isEmpty) {
+      if (selected != null) {
+        throw const FormatException(
+          'selected must be null when there are no cars',
+        );
+      }
+    } else {
+      final sel = selected;
+      if (sel == null) {
+        throw const FormatException('selected must name a car');
+      }
+      if (!seen.contains(sel)) {
+        throw const FormatException('selected plate is not in the list');
+      }
+    }
+  }
+
+  int _nextRevision() {
+    if (dataRevision >= maxDataRevision) {
+      throw const FormatException('dataRevision cannot exceed 999,999,999');
+    }
+    return dataRevision + 1;
+  }
+
+  /// Returns the reason the raw plate cannot be added, or null when valid.
+  PlateIssue? validateNewPlate(String raw, {bool allowTrailingSpace = false}) {
+    final check = PlateNumber.checkInput(
+      raw,
+      allowTrailingSpace: allowTrailingSpace,
+    );
+    if (check.issue != null) return check.issue;
+    final canonical = check.canonical!;
+    if (cars.any((car) => car.canonicalPlate == canonical)) {
+      return PlateIssue.duplicate;
+    }
+    if (cars.length >= maxCars) return PlateIssue.maxCarsReached;
+    return null;
+  }
+
+  /// Adds a car with only its plate; the first car becomes selected.
+  AppData addCar(String rawPlate) {
+    final display = PlateNumber.normalize(rawPlate);
+    final canonical = PlateNumber.canonicalOf(display);
+    if (cars.any((car) => car.canonicalPlate == canonical)) {
+      throw FormatException(PlateIssue.duplicate.message);
+    }
+    if (cars.length >= maxCars) {
+      throw FormatException(PlateIssue.maxCarsReached.message);
+    }
+    final nextCars = <CarData>[...cars, CarData.blank(display)];
+    final nextSelected = cars.isEmpty ? canonical : selected;
+    final next = AppData(
+      cars: nextCars,
+      selected: nextSelected,
+      dataRevision: _nextRevision(),
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  /// Edits the figures of the car identified by [canonical]. The plate
+  /// identity cannot change here; display-only correction uses [correctPlate].
+  AppData updateCar(String canonical, CarData Function(CarData car) transform) {
+    final index = cars.indexWhere((car) => car.canonicalPlate == canonical);
+    if (index < 0) {
+      throw const FormatException('That car is no longer available');
+    }
+    final oldCar = cars[index];
+    final transformed = transform(oldCar);
+    if (PlateNumber.canonicalOf(PlateNumber.normalize(transformed.plate)) !=
+        canonical) {
+      throw const FormatException('Plate identity cannot change here');
+    }
+    final normalized = CarData.fromJson(transformed.toJson());
+    if (_carsEqual(oldCar, normalized)) return this;
+    final nextCars = <CarData>[...cars];
+    nextCars[index] = normalized;
+    final next = AppData(
+      cars: nextCars,
+      selected: selected,
+      dataRevision: _nextRevision(),
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  /// Corrects a plate. Same-canonical display changes keep dataRevision and
+  /// selection identity; canonical changes increment dataRevision and update
+  /// the selected identity when needed while preserving order and figures.
+  AppData correctPlate(String oldCanonical, String newRawPlate) {
+    final index = cars.indexWhere((car) => car.canonicalPlate == oldCanonical);
+    if (index < 0) {
+      throw const FormatException('That car is no longer available');
+    }
+    final oldCar = cars[index];
+    final display = PlateNumber.normalize(newRawPlate);
+    final canonical = PlateNumber.canonicalOf(display);
+    if (canonical == oldCanonical) {
+      if (display == oldCar.plate) return this;
+      final nextCars = <CarData>[...cars];
+      nextCars[index] = oldCar.copyWith(plate: display);
+      final next = AppData(
+        cars: nextCars,
+        selected: selected,
+        dataRevision: dataRevision,
+      );
+      next.validateInvariants();
+      return next;
+    }
+    if (cars.any((car) => car.canonicalPlate == canonical)) {
+      throw FormatException(PlateIssue.duplicate.message);
+    }
+    final nextCars = <CarData>[...cars];
+    nextCars[index] = oldCar.copyWith(plate: display);
+    final nextSelected = selected == oldCanonical ? canonical : selected;
+    final next = AppData(
+      cars: nextCars,
+      selected: nextSelected,
+      dataRevision: _nextRevision(),
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  /// Deletes a car. Deleting the selected car selects the next in order, then
+  /// the previous, then returns to forced zero when none remain.
+  AppData deleteCar(String canonical) {
+    final index = cars.indexWhere((car) => car.canonicalPlate == canonical);
+    if (index < 0) {
+      throw const FormatException('That car is no longer available');
+    }
+    final nextCars = <CarData>[...cars]..removeAt(index);
+    String? nextSelected = selected;
+    if (selected == canonical) {
+      if (nextCars.isEmpty) {
+        nextSelected = null;
+      } else if (index < nextCars.length) {
+        nextSelected = nextCars[index].canonicalPlate;
+      } else {
+        nextSelected = nextCars.last.canonicalPlate;
+      }
+    }
+    final next = AppData(
+      cars: nextCars,
+      selected: nextSelected,
+      dataRevision: _nextRevision(),
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  /// Switches selection without increasing dataRevision.
+  AppData selectCar(String canonical) {
+    if (carWithCanonical(canonical) == null) {
+      throw const FormatException('That car is no longer available');
+    }
+    if (selected == canonical) return this;
+    final next = AppData(
+      cars: cars,
+      selected: canonical,
+      dataRevision: dataRevision,
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  /// Replaces all data from a backup and increments dataRevision.
+  AppData restoreFromBackup(BackupData backup) {
+    final next = AppData(
+      cars: backup.data.cars,
+      selected: backup.data.selected,
+      dataRevision: _nextRevision(),
+    );
+    next.validateInvariants();
+    return next;
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'schemaVersion': knownSchemaVersion,
+    'type': liveType,
+    'selected': selected,
+    'dataRevision': dataRevision,
+    'cars': <Map<String, dynamic>>[for (final car in cars) car.toJson()],
+  };
+
+  static AppData fromLiveJson(Object? raw) {
+    final m = _requireObject(raw, 'Live data');
+    _requireExactKeys(m, const {
+      'schemaVersion',
+      'type',
+      'selected',
+      'dataRevision',
+      'cars',
+    }, 'Live data');
+    final sv = _parseStrictInt(m['schemaVersion'], 'schemaVersion');
+    if (sv != knownSchemaVersion) {
+      throw FormatException('Unsupported schema version $sv');
+    }
+    if (m['type'] != liveType) {
+      throw const FormatException('Data file is not a live data file');
+    }
+    final revision = m['dataRevision'];
+    if (revision is! int) {
+      throw const FormatException('dataRevision must be an integer');
+    }
+    if (revision < 0 || revision > maxDataRevision) {
+      throw const FormatException(
+        'dataRevision must be between 0 and 999,999,999',
+      );
+    }
+    final parsed = _parseCarsAndSelected(m);
+    final app = AppData(
+      cars: parsed.cars,
+      selected: parsed.selected,
+      dataRevision: revision,
+    );
+    app.validateInvariants();
+    return app;
+  }
+}
+
+/// A backup file: same ordered cars and selection, type `"backup"` and
+/// `exportedAt` instead of `dataRevision`.
+class BackupData {
+  final AppData data;
+  final String exportedAt;
+
+  const BackupData({required this.data, required this.exportedAt});
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'schemaVersion': AppData.knownSchemaVersion,
+    'type': AppData.backupType,
+    'exportedAt': exportedAt,
+    'selected': data.selected,
+    'cars': <Map<String, dynamic>>[for (final car in data.cars) car.toJson()],
+  };
+
+  static BackupData fromJson(Object? raw) {
+    final m = _requireObject(raw, 'Backup');
+    _requireExactKeys(m, const {
+      'schemaVersion',
+      'type',
+      'exportedAt',
+      'selected',
+      'cars',
+    }, 'Backup');
+    final sv = _parseStrictInt(m['schemaVersion'], 'schemaVersion');
+    if (sv != AppData.knownSchemaVersion) {
+      throw FormatException('Unsupported schema version $sv');
+    }
+    if (m['type'] != AppData.backupType) {
+      throw const FormatException('Backup file has the wrong type');
+    }
+    final exported = _parseIsoDate(m['exportedAt'], 'exportedAt');
+    final parsed = _parseCarsAndSelected(m);
+    final data = AppData(
+      cars: parsed.cars,
+      selected: parsed.selected,
+      dataRevision: 0,
+    );
+    data.validateInvariants();
+    return BackupData(data: data, exportedAt: _iso(exported));
   }
 }
 
@@ -315,24 +779,51 @@ class DataStore {
 
   File get _file => File('${baseDir.path}/data.json');
 
-  Future<CarData> load() async {
+  Future<AppData> load() async {
     final f = _file;
     if (await f.exists()) {
       final text = await f.readAsString();
       final decoded = jsonDecode(text);
-      return CarData.fromJson(decoded);
+      final sv = _schemaVersionOf(decoded);
+      if (sv == null) {
+        throw const FormatException('Saved data file is not valid');
+      }
+      if (sv == 1) {
+        // Known old format: forced zero, file untouched until the first save.
+        return AppData.empty();
+      }
+      if (sv > AppData.knownSchemaVersion) {
+        throw FormatException('Unsupported schema version $sv');
+      }
+      if (sv == AppData.knownSchemaVersion) {
+        return AppData.fromLiveJson(decoded);
+      }
+      throw const FormatException('Saved data file is not valid');
     }
     final orphan = await _findOrphanTemp();
     if (orphan == null) {
-      return CarData.empty();
+      return AppData.empty();
     }
     // Validate before promoting the orphan so a damaged temp file surfaces as
     // a load error and neither file is deleted.
     final text = await orphan.readAsString();
     final decoded = jsonDecode(text);
-    final data = CarData.fromJson(decoded);
+    final sv = _schemaVersionOf(decoded);
+    if (sv != AppData.knownSchemaVersion) {
+      if (sv != null && sv > AppData.knownSchemaVersion) {
+        throw FormatException('Unsupported schema version $sv');
+      }
+      throw const FormatException('Orphaned temporary data file is not valid');
+    }
+    final data = AppData.fromLiveJson(decoded);
     await orphan.rename(f.path);
     return data;
+  }
+
+  int? _schemaVersionOf(Object? decoded) {
+    if (decoded is! Map) return null;
+    final sv = decoded['schemaVersion'];
+    return sv is int ? sv : null;
   }
 
   Future<File?> _findOrphanTemp() async {
@@ -369,10 +860,10 @@ class DataStore {
     return index < 0 ? path : path.substring(index + 1);
   }
 
-  Future<void> save(CarData data) async {
+  Future<void> save(AppData data) async {
     // Validate and canonicalize the exact document before touching disk so a
     // file the app cannot load, or an unnormalized value, is never written.
-    final canonical = CarData.fromJson(data.toJson()).toJson();
+    final canonical = AppData.fromLiveJson(data.toJson()).toJson();
     final previous = _pendingSave;
     final operation = previous.then((_) => _write(jsonEncode(canonical)));
     _pendingSave = operation.then<void>(
@@ -387,9 +878,26 @@ class DataStore {
     final tmpName =
         '${_file.path}.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.${_tmpCounter++}';
     final tmp = File(tmpName);
+    File? archived;
     try {
       await tmp.writeAsString(encoded, flush: true);
-      await tmp.rename(_file.path);
+      if (await _file.exists() && !await _isValidLiveFile(_file)) {
+        archived = await _archiveExisting();
+      }
+      try {
+        await tmp.rename(_file.path);
+      } catch (_) {
+        if (archived != null) {
+          try {
+            if (await archived.exists() && !await _file.exists()) {
+              await archived.rename(_file.path);
+            }
+          } catch (_) {
+            // Keep the original write failure; never mask it with cleanup.
+          }
+        }
+        rethrow;
+      }
     } catch (_) {
       try {
         if (await tmp.exists()) {
@@ -401,13 +909,44 @@ class DataStore {
       rethrow;
     }
   }
+
+  Future<bool> _isValidLiveFile(File file) async {
+    try {
+      final text = await file.readAsString();
+      final decoded = jsonDecode(text);
+      if (_schemaVersionOf(decoded) != AppData.knownSchemaVersion) return false;
+      AppData.fromLiveJson(decoded);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<File> _archiveExisting() async {
+    final now = DateTime.now().toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String three(int n) => n.toString().padLeft(3, '0');
+    final stamp =
+        '${now.year.toString().padLeft(4, '0')}${two(now.month)}${two(now.day)}'
+        '-${two(now.hour)}${two(now.minute)}${two(now.second)}.${three(now.millisecond)}';
+    var archive = File('${baseDir.path}/data.archive-$stamp.json');
+    var suffix = 1;
+    while (await archive.exists()) {
+      archive = File('${baseDir.path}/data.archive-$stamp-$suffix.json');
+      suffix++;
+    }
+    await _file.rename(archive.path);
+    return archive;
+  }
 }
 
 // ---------- helpers ----------
 
-int dayNumber(DateTime d) => DateTime.utc(d.year, d.month, d.day)
-    .difference(DateTime.utc(1970, 1, 1))
-    .inDays;
+int dayNumber(DateTime d) => DateTime.utc(
+  d.year,
+  d.month,
+  d.day,
+).difference(DateTime.utc(1970, 1, 1)).inDays;
 
 String _iso(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -438,36 +977,71 @@ DateTime _parseIsoDate(Object? v, String field) {
   return d;
 }
 
+Map<String, dynamic> _requireObject(Object? raw, String context) {
+  if (raw is! Map) {
+    throw FormatException('$context must be an object');
+  }
+  for (final key in raw.keys) {
+    if (key is! String) {
+      throw FormatException('$context must use string keys');
+    }
+  }
+  return Map<String, dynamic>.from(raw);
+}
+
+void _requireExactKeys(
+  Map<String, dynamic> m,
+  Set<String> expected,
+  String context,
+) {
+  for (final key in m.keys) {
+    if (!expected.contains(key)) {
+      throw FormatException('$context has an unknown field: $key');
+    }
+  }
+  for (final key in expected) {
+    if (!m.containsKey(key)) {
+      throw FormatException('$context is missing field: $key');
+    }
+  }
+}
+
+({List<CarData> cars, String? selected}) _parseCarsAndSelected(
+  Map<String, dynamic> m,
+) {
+  final selectedRaw = m['selected'];
+  if (selectedRaw != null && selectedRaw is! String) {
+    throw const FormatException('selected must be a string or null');
+  }
+  final carsRaw = m['cars'];
+  if (carsRaw is! List) {
+    throw const FormatException('cars must be a list');
+  }
+  final cars = <CarData>[];
+  for (final rawCar in carsRaw) {
+    cars.add(CarData.fromJson(rawCar));
+  }
+  return (cars: cars, selected: selectedRaw as String?);
+}
+
+int _parseStrictInt(Object? v, String field) {
+  if (v is! int) {
+    throw FormatException('$field must be an integer');
+  }
+  return v;
+}
+
 int _parseNonNegInt(Object? v, String field) {
-  if (v is String) {
-    final n = int.tryParse(v);
-    if (n != null) {
-      if (n < 0) throw FormatException('$field cannot be negative');
-      if (n > maxMiles) {
-        throw FormatException('$field cannot exceed 9,999,999');
-      }
-      return n;
-    }
-    final big = BigInt.tryParse(v);
-    if (big != null) {
-      if (big < BigInt.zero) throw FormatException('$field cannot be negative');
-      throw FormatException('$field cannot exceed 9,999,999');
-    }
+  if (v is! int) {
     throw FormatException('$field must be a whole number');
   }
-  if (v is bool || v is! num) {
-    throw FormatException('$field must be a whole number');
+  if (v < 0) {
+    throw FormatException('$field cannot be negative');
   }
-  if (v is double) {
-    if (!v.isFinite || v != v.truncateToDouble()) {
-      throw FormatException('$field must be a whole number');
-    }
-  }
-  if (v < 0) throw FormatException('$field cannot be negative');
   if (v > maxMiles) {
     throw FormatException('$field cannot exceed 9,999,999');
   }
-  return v.toInt();
+  return v;
 }
 
 int _parsePositiveInt(Object? v, String field) {
@@ -477,3 +1051,24 @@ int _parsePositiveInt(Object? v, String field) {
   }
   return n;
 }
+
+void _requireMileRange(int value, String field) {
+  if (value < 0) {
+    throw FormatException('$field cannot be negative');
+  }
+  if (value > maxMiles) {
+    throw FormatException('$field cannot exceed 9,999,999');
+  }
+}
+
+void _requirePositiveRange(int value, String field) {
+  if (value <= 0) {
+    throw FormatException('$field must be above zero');
+  }
+  if (value > maxMiles) {
+    throw FormatException('$field cannot exceed 9,999,999');
+  }
+}
+
+bool _carsEqual(CarData a, CarData b) =>
+    jsonEncode(a.toJson()) == jsonEncode(b.toJson());
