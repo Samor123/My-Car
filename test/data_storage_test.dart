@@ -27,7 +27,7 @@ void main() {
     String? updated = '2026-02-01',
     int? oilMileage = 1000,
     String oilDate = '2026-01-10',
-    int? allowance = 6000,
+    int? allowance = 6400,
     int? startMileage = 900,
     String startDate = '2026-01-01',
     String endDate = '2027-01-01',
@@ -179,7 +179,7 @@ void main() {
           odometerUpdated: null,
           oil: null,
           insurance: InsuranceData(
-            allowanceMiles: 6000,
+            allowanceMiles: 6400,
             periodStartMileage: 1,
             periodStart: DateTime(2026, 1, 1),
             periodEnd: DateTime(2027, 1, 1),
@@ -248,7 +248,7 @@ void main() {
         validData(),
         car().copyWith(
           insurance: InsuranceData(
-            allowanceMiles: 6000,
+            allowanceMiles: 6400,
             periodStartMileage: 900,
             periodStart: DateTime(2026, 1, 1),
             periodEnd: DateTime(2026, 1, 1),
@@ -259,7 +259,7 @@ void main() {
         validData(),
         car().copyWith(
           insurance: InsuranceData(
-            allowanceMiles: 6000,
+            allowanceMiles: 6400,
             periodStartMileage: 900,
             periodStart: DateTime(2026, 1, 1),
             periodEnd: DateTime(2025, 12, 31),

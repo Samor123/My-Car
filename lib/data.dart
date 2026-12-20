@@ -779,7 +779,15 @@ class BackupData {
   static BackupData fromJson(Object? raw, {DateTime? now}) {
     final m = _requireObject(raw, 'Backup');
     if (m.containsKey('schemaVersion')) {
-      final sv = _parseStrictInt(m['schemaVersion'], 'schemaVersion');
+      final rawSchema = m['schemaVersion'];
+      if (rawSchema is double &&
+          rawSchema.isFinite &&
+          rawSchema > AppData.knownSchemaVersion &&
+          rawSchema == rawSchema.truncateToDouble() &&
+          rawSchema <= 9007199254740992) {
+        throw const FormatException(futureFormatMessage);
+      }
+      final sv = _parseStrictInt(rawSchema, 'schemaVersion');
       if (sv == 1) {
         throw const FormatException(oldFormatMessage);
       }
@@ -871,6 +879,11 @@ String _normalizeBackupExportedAt(Object? raw, {DateTime? now}) {
     offsetMinutes = sign * (offsetHours * 60 + offsetMins);
   }
   final utc = base.subtract(Duration(minutes: offsetMinutes));
+  if (utc.year < 1 || utc.year > 9999) {
+    throw const FormatException(
+      'The backup export date is not a valid date and time.',
+    );
+  }
   final reference = (now ?? DateTime.now()).toUtc();
   if (utc.isAfter(reference)) {
     throw const FormatException('The backup export date is in the future.');
@@ -1154,16 +1167,28 @@ class DataStore {
   int? _schemaVersionOf(Object? decoded) {
     if (decoded is! Map) return null;
     final sv = decoded['schemaVersion'];
-    return sv is int ? sv : null;
+    if (sv is int) return sv;
+    if (sv is double &&
+        sv.isFinite &&
+        sv > AppData.knownSchemaVersion &&
+        sv == sv.truncateToDouble() &&
+        sv <= 9007199254740992) {
+      return sv.toInt();
+    }
+    return null;
   }
 
-  Future<File?> _findOrphanTemp() async {
+  Future<File?> _findOrphanTemp({String? excludePath}) async {
     if (!await baseDir.exists()) {
       return null;
     }
     final candidates = <File>[];
     await for (final entity in baseDir.list(followLinks: false)) {
       if (entity is! File) continue;
+      if (excludePath != null &&
+          _baseName(entity.path) == _baseName(excludePath)) {
+        continue;
+      }
       final name = _baseName(entity.path);
       if (name == 'data.json.tmp' || name.startsWith('data.json.tmp.')) {
         candidates.add(entity);
@@ -1191,7 +1216,10 @@ class DataStore {
     return index < 0 ? path : path.substring(index + 1);
   }
 
-  String get _queueKey => baseDir.absolute.path;
+  String get _queueKey {
+    final path = baseDir.absolute.path;
+    return Platform.isWindows ? path.toLowerCase() : path;
+  }
 
   Future<void> _waitForPendingSaves() async {
     final pending = _pendingSaves[_queueKey];
@@ -1234,12 +1262,26 @@ class DataStore {
         jsonEncode(canonical['cars']);
   }
 
+  Future<void> _restoreArchive(File archive, File destination) async {
+    try {
+      if (await archive.exists() && !await destination.exists()) {
+        await renameFile(archive, destination);
+      }
+    } catch (_) {
+      // Keep the original write failure; a failed rollback leaves the archive
+      // in place so the data is still preserved.
+    }
+  }
+
   Future<void> _write(Map<String, dynamic> canonical, String encoded) async {
     await baseDir.create(recursive: true);
     final tmpName =
         '${_file.path}.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.${_tmpCounter++}';
     final tmp = File(tmpName);
-    File? archived;
+    File? archivedOriginal;
+    File? archivedPrevious;
+    File? archivedOrphan;
+    String? archivedOrphanPath;
     var rotated = false;
     try {
       await tmp.writeAsString(encoded, flush: true);
@@ -1248,7 +1290,7 @@ class DataStore {
         final existing = await _readValidLiveFile(original);
         if (existing == null) {
           // Old or corrupt original: kept dated, never enters rotation.
-          archived = await _archiveFile(original);
+          archivedOriginal = await _archiveFile(original);
         } else {
           await _ensureWritable(original);
           if (!_sameCarsAndRevision(existing, canonical)) {
@@ -1257,26 +1299,31 @@ class DataStore {
             rotated = true;
           }
         }
+      } else if (await _previousFile.exists()) {
+        // An unreadable previous generation caused a loading error; keep it
+        // dated instead of erasing it when the new state is installed. A
+        // valid previous generation stays in place after a fallback.
+        if (await _readValidLiveFile(_previousFile) == null) {
+          archivedPrevious = await _archiveFile(_previousFile);
+        }
+      } else {
+        final orphan = await _findOrphanTemp(excludePath: tmp.path);
+        if (orphan != null && await _readValidLiveFile(orphan) == null) {
+          archivedOrphanPath = orphan.path;
+          archivedOrphan = await _archiveFile(orphan);
+        }
       }
       try {
         await renameFile(tmp, original);
       } catch (_) {
         if (rotated) {
-          try {
-            if (await _previousFile.exists() && !await original.exists()) {
-              await renameFile(_previousFile, original);
-            }
-          } catch (_) {
-            // Keep the original write failure.
-          }
-        } else if (archived != null) {
-          try {
-            if (await archived.exists() && !await original.exists()) {
-              await renameFile(archived, original);
-            }
-          } catch (_) {
-            // Keep the original write failure.
-          }
+          await _restoreArchive(_previousFile, original);
+        } else if (archivedOriginal != null) {
+          await _restoreArchive(archivedOriginal, original);
+        } else if (archivedPrevious != null) {
+          await _restoreArchive(archivedPrevious, _previousFile);
+        } else if (archivedOrphan != null && archivedOrphanPath != null) {
+          await _restoreArchive(archivedOrphan, File(archivedOrphanPath));
         }
         rethrow;
       }

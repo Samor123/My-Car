@@ -34,7 +34,7 @@ AppData _savedData({String plate = 'TST 101'}) => AppData.single(
       'mileageAtChange': 2500,
     },
     'insurance': <String, dynamic>{
-      'allowanceMiles': 6000,
+      'allowanceMiles': 6400,
       'periodStartMileage': 1500,
       'periodStart': '2026-01-01',
       'periodEnd': '2027-01-01',
@@ -317,8 +317,10 @@ void main() {
 
       await _openPlatePage(tester);
       await tester.binding.handlePopRoute();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Choose a setting'), findsOneWidget);
+      expect(find.byType(Dialog), findsOneWidget);
       expect(find.text('Number plate · TST 101'), findsNothing);
     });
 

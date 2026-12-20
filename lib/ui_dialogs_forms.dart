@@ -58,6 +58,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
   }
 
   Future<void> _pickDate() async {
+    if (_saving) return;
     final picked = await _pickDialogDate(
       context,
       initialDate: _date,
@@ -160,7 +161,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
             child: TextField(
               controller: _dateCtrl,
               readOnly: true,
-              onTap: _pickDate,
+              onTap: _saving ? null : _pickDate,
               style: const TextStyle(color: _dialogText, fontSize: 16),
               decoration: _dialogDecoration(
                 deep: _oilDeep,
@@ -179,6 +180,7 @@ class _OilChangeDialogState extends State<_OilChangeDialog> {
           const SizedBox(height: 8),
           TextField(
             controller: _milesCtrl,
+            readOnly: _saving,
             keyboardType: TextInputType.number,
             onChanged: _clearError,
             style: const TextStyle(color: _dialogText, fontSize: 16),
@@ -275,6 +277,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
   }
 
   Future<void> _pickStartDate() async {
+    if (_saving) return;
     final picked = await _pickDialogDate(
       context,
       initialDate: _startDate ?? widget.today,
@@ -296,6 +299,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
   }
 
   Future<void> _pickEndDate() async {
+    if (_saving) return;
     final upperBound = DateTime(2100, 12, 31);
     final start = _startDate;
     final firstDate = start == null ? DateTime(1900) : addCalendarDays(start, 1);
@@ -446,6 +450,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
             ),
             child: TextField(
               controller: _allowanceCtrl,
+              readOnly: _saving,
               keyboardType: TextInputType.number,
               onChanged: _clearError,
               style: const TextStyle(color: _dialogText, fontSize: 16),
@@ -462,6 +467,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
           const SizedBox(height: 8),
           TextField(
             controller: _startMilesCtrl,
+            readOnly: _saving,
             keyboardType: TextInputType.number,
             onChanged: _clearError,
             style: const TextStyle(color: _dialogText, fontSize: 16),
@@ -473,7 +479,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
           TextField(
             controller: _startDateCtrl,
             readOnly: true,
-            onTap: _pickStartDate,
+            onTap: _saving ? null : _pickStartDate,
             style: const TextStyle(color: _dialogText, fontSize: 16),
             decoration: _dateDecoration(),
           ),
@@ -483,7 +489,7 @@ class _InsuranceSetupDialogState extends State<InsuranceSetupDialog> {
           TextField(
             controller: _endDateCtrl,
             readOnly: true,
-            onTap: _pickEndDate,
+            onTap: _saving ? null : _pickEndDate,
             style: const TextStyle(color: _dialogText, fontSize: 16),
             decoration: _dateDecoration(),
           ),

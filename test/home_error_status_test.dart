@@ -14,7 +14,7 @@ Map<String, dynamic> validCarJson({int odometer = 1200}) => <String, dynamic>{
         'mileageAtChange': 1000,
       },
       'insurance': <String, dynamic>{
-        'allowanceMiles': 6000,
+        'allowanceMiles': 6400,
         'periodStartMileage': 900,
         'periodStart': '2026-01-01',
         'periodEnd': '2027-01-01',

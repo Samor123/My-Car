@@ -37,11 +37,13 @@ class _PremiumDateField extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onTap;
   final VoidCallback? onClear;
+  final bool enabled;
 
   const _PremiumDateField({
     required this.controller,
     required this.onTap,
     this.onClear,
+    this.enabled = true,
   });
 
   @override
@@ -49,7 +51,7 @@ class _PremiumDateField extends StatelessWidget {
     return TextField(
       controller: controller,
       readOnly: true,
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       style: const TextStyle(color: _dialogText, fontSize: 16),
       decoration: _premiumDecoration(
         hint: _dateFieldHint,
@@ -60,7 +62,7 @@ class _PremiumDateField extends StatelessWidget {
               _labeledIconButton(
                 label: 'Clear date',
                 icon: Icons.close_rounded,
-                onPressed: onClear,
+                onPressed: enabled ? onClear : null,
                 color: _dialogDim,
                 iconSize: 20,
                 // Keeps the 20dp glyph at its original center inside the 48dp target.
@@ -389,6 +391,7 @@ class _UpdateReadingDialogState extends State<_UpdateReadingDialog> {
             ),
             child: TextField(
               controller: _ctrl,
+              readOnly: _saving,
               keyboardType: TextInputType.number,
               onChanged: _clearError,
               style: const TextStyle(color: _dialogText, fontSize: 17),
@@ -460,6 +463,7 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
   }
 
   Future<void> _pickMot() async {
+    if (_saving) return;
     final picked = await _pickDialogDate(
       context,
       initialDate: _mot ?? widget.today,
@@ -471,10 +475,12 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
     setState(() {
       _mot = picked;
       _motCtrl.text = _fmtFieldDate(picked);
+      _error = null;
     });
   }
 
   Future<void> _pickPermit() async {
+    if (_saving) return;
     final picked = await _pickDialogDate(
       context,
       initialDate: _permit ?? widget.today,
@@ -486,20 +492,25 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
     setState(() {
       _permit = picked;
       _permitCtrl.text = _fmtFieldDate(picked);
+      _error = null;
     });
   }
 
   void _clearMot() {
+    if (_saving) return;
     setState(() {
       _mot = null;
       _motCtrl.clear();
+      _error = null;
     });
   }
 
   void _clearPermit() {
+    if (_saving) return;
     setState(() {
       _permit = null;
       _permitCtrl.clear();
+      _error = null;
     });
   }
 
@@ -578,6 +589,7 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
             controller: _motCtrl,
             onTap: _pickMot,
             onClear: _mot == null ? null : _clearMot,
+            enabled: !_saving,
           ),
           const SizedBox(height: 16),
           _premiumFieldLabel('Permit date'),
@@ -586,6 +598,7 @@ class _RenewalDatesDialogState extends State<_RenewalDatesDialog> {
             controller: _permitCtrl,
             onTap: _pickPermit,
             onClear: _permit == null ? null : _clearPermit,
+            enabled: !_saving,
           ),
           const SizedBox(height: 16),
         ],

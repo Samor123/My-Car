@@ -156,8 +156,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  DateTime get _today =>
-      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
 
   Future<void> _saveQueue = Future<void>.value();
 
@@ -328,19 +330,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     String canonical,
     int revision,
   ) async {
-    final visibleBefore = _visibleData;
-    final wasSelected = visibleBefore.selected == canonical;
-    final previousPlate = visibleBefore.carWithCanonical(canonical)?.plate;
+    var deletedSelected = false;
+    String? deletedPlate;
     try {
       await _enqueueSave((current) {
         _verifyCarEditTarget(current, canonical, revision);
+        deletedSelected = current.selected == canonical;
+        deletedPlate = current.carWithCanonical(canonical)?.plate;
         return current.deleteCar(canonical);
       });
-      if (mounted && wasSelected) {
+      if (mounted && deletedSelected) {
         final nextPlate = _data.selectedCar?.plate;
         if (nextPlate != null) {
           _announce('Current plate $nextPlate');
-        } else if (previousPlate != null) {
+        } else if (deletedPlate != null) {
           _announce('No cars left');
         }
       }
@@ -388,10 +391,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (_optimisticSelected == canonical) _optimisticSelected = null;
       });
       final savedPlate = _data.selectedCar?.plate ?? '';
-      _snack(
-        'Could not switch to $targetPlate. Showing $savedPlate.',
-        error: true,
-      );
+      if (targetPlate != savedPlate) {
+        _snack(
+          'Could not switch to $targetPlate. Showing $savedPlate.',
+          error: true,
+        );
+      }
     }
   }
 
@@ -429,7 +434,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _backFromPlatePage() async {
-    if (!mounted) return;
+    if (!mounted || !_platePageOpen) return;
     if (_visibleData.cars.isEmpty) return;
     setState(() => _platePageOpen = false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -599,6 +604,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final exportData = BackupData(
           data: _data,
           exportedAt: BackupData.formatExportedAt(now),
+          now: now,
         );
         final json = exportData.toJson();
         final encoded = _encodeJson(json);
@@ -618,11 +624,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  String _encodeJson(Map<String, dynamic> m) {
-    // use dart:convert
-    // ignore: avoid_dynamic_calls
-    return _jsonEncode(m);
-  }
+  String _encodeJson(Map<String, dynamic> m) => _jsonEncode(m);
 
   String _restoreFingerprint(AppData data) =>
       '${_loadError != null ? 'error' : 'ok'}:${jsonEncode(data.toJson())}';

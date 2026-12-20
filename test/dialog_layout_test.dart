@@ -30,7 +30,7 @@ AppData _savedData({int odometer = 2300}) => AppData.single(
           'mileageAtChange': 1800,
         },
         'insurance': <String, dynamic>{
-          'allowanceMiles': 6000,
+          'allowanceMiles': 6400,
           'periodStartMileage': 1500,
           'periodStart': '2026-01-01',
           'periodEnd': '2027-01-01',
@@ -55,7 +55,7 @@ Map<String, dynamic> _backupPayload() => <String, dynamic>{
         'mileageAtChange': 2000,
       },
       'insurance': <String, dynamic>{
-        'allowanceMiles': 6000,
+        'allowanceMiles': 6400,
         'periodStartMileage': 1800,
         'periodStart': '2026-02-01',
         'periodEnd': '2027-02-01',

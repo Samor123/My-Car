@@ -33,7 +33,7 @@ AppData _savedData() => AppData.single(
           'mileageAtChange': 2500,
         },
         'insurance': <String, dynamic>{
-          'allowanceMiles': 6000,
+          'allowanceMiles': 6400,
           'periodStartMileage': 1500,
           'periodStart': '2026-01-01',
           'periodEnd': '2027-01-01',
@@ -174,7 +174,7 @@ void main() {
       expect(_car(store.data).oil!.lastChangeDate, DateTime(2026, 1, 20));
       expect(_car(store.data).oil!.mileageAtChange, 2600);
       expect(_car(store.data).odometerMiles, 3200);
-      expect(_car(store.data).insurance!.allowanceMiles, 6000);
+      expect(_car(store.data).insurance!.allowanceMiles, 6400);
       expect(_car(store.data).motRenewal, DateTime(2027, 2, 1));
       expect(_car(store.data).permitRenewal, isNull);
     },
@@ -191,7 +191,7 @@ void main() {
       await _openSettingsTile(tester, 'Insurance allowance');
       expect(find.text('Choose a setting'), findsNothing);
       expect(find.text('Save insurance'), findsOneWidget);
-      expect(_fieldText(tester, 0), '6000');
+      expect(_fieldText(tester, 0), '6400');
       expect(_fieldText(tester, 1), '1500');
       expect(_fieldText(tester, 2), '01 / 01 / 2026');
       expect(_fieldText(tester, 3), '01 / 01 / 2027');
@@ -276,9 +276,10 @@ void main() {
       expect(find.byTooltip('Insurance allowance'), findsNothing);
       expect(find.byIcon(Icons.more_vert), findsNothing);
       expect(find.text('Oil change'), findsOneWidget);
-      expect(find.text('4,300 miles left'), findsNWidgets(2));
+      expect(find.text('4,300 miles left'), findsOneWidget);
+      expect(find.text('4,700 miles left'), findsOneWidget);
       expect(find.text('700 of 5,000 miles'), findsOneWidget);
-      expect(find.text('1,700 of 6,000 miles'), findsOneWidget);
+      expect(find.text('1,700 of 6,400 miles'), findsOneWidget);
 
       expect(find.byTooltip('Expand details'), findsNWidgets(2));
       await tester.tap(find.byTooltip('Expand details').first);
@@ -294,10 +295,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('01/01/2026'), findsOneWidget);
       expect(find.text('01/01/2027'), findsOneWidget);
-      expect(find.text('Limit at 7,500 miles'), findsOneWidget);
+      expect(find.text('Limit at 7,900 miles'), findsOneWidget);
       await tester.tap(find.byTooltip('Collapse details'));
       await tester.pumpAndSettle();
-      expect(find.text('Limit at 7,500 miles'), findsNothing);
+      expect(find.text('Limit at 7,900 miles'), findsNothing);
       expect(find.byTooltip('Expand details'), findsNWidgets(2));
     },
   );

@@ -42,7 +42,7 @@ CarData _synthetic({
           'mileageAtChange': oilMileage,
         },
   'insurance': <String, dynamic>{
-    'allowanceMiles': 6000,
+    'allowanceMiles': 6400,
     'periodStartMileage': insuranceStartMileage ?? math.max(0, odometer - 2420),
     'periodStart': '2031-01-01',
     'periodEnd': '2032-01-01',
@@ -694,13 +694,13 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('2,420 of 6,000 miles'), findsOneWidget);
+      expect(find.text('2,420 of 6,400 miles'), findsOneWidget);
       await tester.tap(find.byTooltip('Expand details').last);
       await tester.pumpAndSettle();
-      expect(find.text('Limit at 72,000 miles'), findsOneWidget);
+      expect(find.text('Limit at 72,400 miles'), findsOneWidget);
       await tester.tap(find.byTooltip('Collapse details'));
       await tester.pumpAndSettle();
-      expect(find.text('Limit at 72,000 miles'), findsNothing);
+      expect(find.text('Limit at 72,400 miles'), findsNothing);
 
       final rings = find.byWidgetPredicate(
         (widget) =>

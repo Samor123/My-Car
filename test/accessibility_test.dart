@@ -30,7 +30,7 @@ AppData _syntheticData() => AppData.single(
           'mileageAtChange': 2500,
         },
         'insurance': <String, dynamic>{
-          'allowanceMiles': 6000,
+          'allowanceMiles': 6400,
           'periodStartMileage': 2000,
           'periodStart': '2026-01-01',
           'periodEnd': '2027-01-01',
@@ -144,7 +144,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Expand details').last);
       await tester.pumpAndSettle();
-      expect(find.text('Limit at 8,000 miles'), findsOneWidget);
+      expect(find.text('Limit at 8,400 miles'), findsOneWidget);
       expect(find.byTooltip('Collapse details'), findsOneWidget);
       semantics.dispose();
     },

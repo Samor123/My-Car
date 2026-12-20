@@ -449,6 +449,38 @@ void main() {
       expect(store.loadNotice, isNull);
     });
 
+    test(
+      'future version encoded as an integral double stays untouched and is not archived',
+      () async {
+        final first = _single(odometer: 1234);
+        final second = first.updateCar(
+          'SN101',
+          (car) => car.copyWith(odometerMiles: 1400),
+        );
+        await store.save(first);
+        await store.save(second);
+        final prevBefore = await previous().readAsString();
+        const futureRaw =
+            '{"schemaVersion":3.0,"type":"live","selected":null,"dataRevision":0,"cars":[]}';
+        await original().writeAsString(futureRaw);
+
+        await expectLater(
+          store.load(),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              'Unsupported schema version 3',
+            ),
+          ),
+        );
+        expect(await original().readAsString(), futureRaw);
+        expect(await previous().readAsString(), prevBefore);
+        expect(store.loadNotice, isNull);
+        expect(archives(), isEmpty);
+      },
+    );
+
     test('simulated death at each save step keeps data intact and removes temps', () async {
       final first = _single(odometer: 1234);
       final second = first.updateCar(
@@ -563,6 +595,25 @@ void main() {
       expect(readded.dataRevision, greaterThan(captured));
       expect(readded.dataRevision, isNot(captured));
       expect(readded.selected, 'AB12');
+    });
+
+    test('selection moved to another car does not redirect a captured edit', () {
+      final base = AppData.empty().addCar('AA 11').addCar('BB 22');
+      final capturedRevision = base.dataRevision;
+      final moved = base.selectCar('BB22');
+      expect(moved.dataRevision, capturedRevision);
+
+      final edited = moved.updateCar(
+        'AA11',
+        (car) => car.copyWith(
+          odometerMiles: 1234,
+          odometerUpdated: DateTime(2026, 1, 2),
+        ),
+      );
+      expect(edited.carWithCanonical('AA11')!.odometerMiles, 1234);
+      expect(edited.carWithCanonical('BB22')!.odometerMiles, 0);
+      expect(edited.selected, 'BB22');
+      expect(edited.dataRevision, capturedRevision + 1);
     });
 
     test(

@@ -52,13 +52,29 @@ class _GatedStore extends DataStore {
   }
 }
 
+class _FailingInstallStore extends DataStore {
+  _FailingInstallStore(super.baseDir);
+
+  bool failTempInstall = false;
+
+  @override
+  Future<void> renameFile(File source, File destination) async {
+    if (failTempInstall &&
+        source.path.contains('.tmp.') &&
+        destination.path.endsWith('data.json')) {
+      throw const FileSystemException('Simulated install failure');
+    }
+    await super.renameFile(source, destination);
+  }
+}
+
 Map<String, dynamic> _carJson({
   String plate = 'AA 11',
   int odometer = 2300,
   String? updated = '2026-03-01',
   int? oilMileage = 1500,
   String oilDate = '2026-02-01',
-  int? allowance = 6000,
+  int? allowance = 6400,
   int? startMileage = 1200,
   String startDate = '2026-01-01',
   String endDate = '2027-01-01',
@@ -363,7 +379,7 @@ void main() {
             plate: 'AA 11',
             odometer: 2300,
             oilMileage: 1500,
-            allowance: 6000,
+            allowance: 6400,
             startMileage: 1200,
             mot: '2028-02-01',
             permit: '2028-03-01',
@@ -458,7 +474,7 @@ void main() {
             updated: '2026-03-01',
             oilMileage: 1500,
             oilDate: '2026-02-01',
-            allowance: 6000,
+            allowance: 6400,
             startMileage: 1200,
             startDate: '2026-01-01',
             endDate: '2027-01-01',
@@ -542,12 +558,7 @@ void main() {
         find.text('Selected plate changes from AA 11 to BB 22.'),
         findsOneWidget,
       );
-      expect(
-        find.text(
-          'Car order changes. Current order: AA 11, BB 22 · After restore: BB 22, AA 11, CC 33',
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Car order changes.'), findsNothing);
       expect(find.text('Current'), findsOneWidget);
 
       final changedText = tester.widget<Text>(find.text('2,500 → 2,300'));
@@ -560,7 +571,7 @@ void main() {
       expect(find.text('10/02/2026 → 01/02/2026'), findsOneWidget);
       expect(find.text('1,800 → 1,500'), findsOneWidget);
       expect(find.text('4,300 → 4,200'), findsOneWidget);
-      expect(find.text('6,500 → 6,000'), findsOneWidget);
+      expect(find.text('6,500 → 6,400'), findsOneWidget);
       expect(find.text('1,300 → 1,200'), findsOneWidget);
       expect(find.text('31/12/2025 → 01/01/2026'), findsOneWidget);
       expect(find.text('01/03/2027 → 01/01/2027'), findsOneWidget);
@@ -1274,6 +1285,108 @@ void main() {
         expect(await File('${dir.path}/data.prev.json').exists(), isFalse);
         final loaded = await store.load();
         expect(loaded.selectedCar!.plate, 'NEW 99');
+      },
+    );
+
+    test(
+      'restore during an invalid previous-generation load error archives it dated',
+      () async {
+        final store = DataStore(dir);
+        final previous = File('${dir.path}/data.prev.json');
+        const corrupt = '{not valid previous json';
+        await previous.writeAsString(corrupt);
+        await expectLater(store.load(), throwsFormatException);
+
+        final backup = BackupData(
+          data: _app(<Map<String, dynamic>>[
+            _carJson(plate: 'NEW 99', odometer: 3100),
+          ], selected: 'NEW99'),
+          exportedAt: '2026-03-09T10:00:00.000Z',
+        );
+        await store.save(AppData.empty().restoreFromBackup(backup));
+
+        expect(await previous.exists(), isFalse);
+        final archived = names()
+            .where((n) => n.startsWith('data.archive-'))
+            .toList();
+        expect(archived, hasLength(1));
+        expect(
+          await File('${dir.path}/${archived.single}').readAsString(),
+          corrupt,
+        );
+        final loaded = await store.load();
+        expect(loaded.selectedCar!.plate, 'NEW 99');
+      },
+    );
+
+    test(
+      'restore during an invalid orphan temporary load error archives it dated',
+      () async {
+        final store = DataStore(dir);
+        final orphan = File('${dir.path}/data.json.tmp.123.456.0');
+        const corrupt = '{not valid orphan json';
+        await orphan.writeAsString(corrupt);
+        await expectLater(store.load(), throwsFormatException);
+
+        final backup = BackupData(
+          data: _app(<Map<String, dynamic>>[
+            _carJson(plate: 'NEW 99', odometer: 3100),
+          ], selected: 'NEW99'),
+          exportedAt: '2026-03-09T10:00:00.000Z',
+        );
+        await store.save(AppData.empty().restoreFromBackup(backup));
+
+        expect(await orphan.exists(), isFalse);
+        final archived = names()
+            .where((n) => n.startsWith('data.archive-'))
+            .toList();
+        expect(archived, hasLength(1));
+        expect(
+          await File('${dir.path}/${archived.single}').readAsString(),
+          corrupt,
+        );
+        final loaded = await store.load();
+        expect(loaded.selectedCar!.plate, 'NEW 99');
+        expect(await File('${dir.path}/${archived.single}').exists(), isTrue);
+      },
+    );
+
+    test(
+      'failed install leaves an invalid previous generation and orphan in place',
+      () async {
+        final backup = BackupData(
+          data: _app(<Map<String, dynamic>>[
+            _carJson(plate: 'NEW 99', odometer: 3100),
+          ], selected: 'NEW99'),
+          exportedAt: '2026-03-09T10:00:00.000Z',
+        );
+
+        final previousStore = _FailingInstallStore(dir);
+        final previous = File('${dir.path}/data.prev.json');
+        const badPrevious = '{bad previous';
+        await previous.writeAsString(badPrevious);
+        await expectLater(previousStore.load(), throwsFormatException);
+        previousStore.failTempInstall = true;
+        await expectLater(
+          previousStore.save(AppData.empty().restoreFromBackup(backup)),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(await previous.readAsString(), badPrevious);
+        expect(names(), <String>['data.prev.json']);
+
+        await previous.delete();
+        final orphan = File('${dir.path}/data.json.tmp.123.456.0');
+        const badOrphan = '{bad orphan';
+        await orphan.writeAsString(badOrphan);
+        final orphanStore = _FailingInstallStore(dir);
+        await expectLater(orphanStore.load(), throwsFormatException);
+        orphanStore.failTempInstall = true;
+        await expectLater(
+          orphanStore.save(AppData.empty().restoreFromBackup(backup)),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(await orphan.readAsString(), badOrphan);
+        expect(names(), <String>['data.json.tmp.123.456.0']);
       },
     );
   });

@@ -55,6 +55,14 @@ class _PlateEntryFormState extends State<_PlateEntryForm> {
   String? _submitError;
 
   @override
+  void didUpdateWidget(covariant _PlateEntryForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.data, widget.data)) {
+      _submitError = null;
+    }
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     _focus.dispose();
@@ -73,6 +81,7 @@ class _PlateEntryFormState extends State<_PlateEntryForm> {
     final issue = _issue;
     if (issue != null) {
       setState(() => _submitError = issue.message);
+      if (_focus.context != null) _focus.requestFocus();
       return;
     }
     final String display;
@@ -80,8 +89,10 @@ class _PlateEntryFormState extends State<_PlateEntryForm> {
       display = PlateNumber.normalize(_ctrl.text);
     } on FormatException catch (e) {
       setState(() => _submitError = e.message.toString().trim());
+      if (_focus.context != null) _focus.requestFocus();
       return;
     }
+    final submittedText = _ctrl.text;
     setState(() {
       _saving = true;
       _submitError = null;
@@ -100,12 +111,15 @@ class _PlateEntryFormState extends State<_PlateEntryForm> {
         _saving = false;
         _submitError = error;
       });
+      if (_focus.context != null) _focus.requestFocus();
       return;
     }
     setState(() {
       _saving = false;
       _submitError = null;
-      _ctrl.clear();
+      if (_ctrl.text == submittedText) {
+        _ctrl.clear();
+      }
     });
     if (mounted && _focus.context != null) {
       _focus.requestFocus();
@@ -134,6 +148,7 @@ class _PlateEntryFormState extends State<_PlateEntryForm> {
             _AsciiUpperCaseFormatter(),
           ],
           onChanged: _onChanged,
+          onEditingComplete: () {},
           onSubmitted: (_) {
             if (!_saving) _add();
           },
@@ -231,9 +246,24 @@ class _PlatePage extends StatefulWidget {
 
 class _PlatePageState extends State<_PlatePage> {
   final ScrollController _listController = ScrollController();
-  final Map<String, GlobalKey> _rowKeys = <String, GlobalKey>{};
   String? _highlighted;
+  String? _addedCanonical;
   String? _addedConfirmation;
+
+  @override
+  void didUpdateWidget(covariant _PlatePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final highlighted = _highlighted;
+    if (highlighted != null &&
+        widget.data.carWithCanonical(highlighted) == null) {
+      _highlighted = null;
+    }
+    final added = _addedCanonical;
+    if (added != null && widget.data.carWithCanonical(added) == null) {
+      _addedCanonical = null;
+      _addedConfirmation = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -249,57 +279,55 @@ class _PlatePageState extends State<_PlatePage> {
     final canonical = PlateNumber.canonicalOf(PlateNumber.normalize(display));
     setState(() {
       _highlighted = canonical;
+      _addedCanonical = canonical;
       _addedConfirmation = 'Added $display';
     });
     if (wasZero) {
       widget.onFirstPlateAdded();
       return null;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revealRow(canonical));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealRow());
     return null;
   }
 
-  void _revealRow(String canonical) {
-    if (!mounted) return;
-    final rowContext = _rowKeys[canonical]?.currentContext;
-    if (rowContext != null) {
-      Scrollable.ensureVisible(
-        rowContext,
-        alignment: 0.5,
-        duration: Duration.zero,
-      );
-    } else if (_listController.hasClients) {
-      _listController.jumpTo(_listController.position.maxScrollExtent);
-    }
+  void _revealRow() {
+    if (!mounted || !_listController.hasClients) return;
+    _listController.jumpTo(_listController.position.maxScrollExtent);
   }
 
   Future<void> _openCorrect(CarData car) async {
     if (!mounted) return;
-    final revision = widget.data.dataRevision;
+    final snapshot = widget.latestCar(car.canonicalPlate);
+    final current = snapshot.car;
+    if (current == null) return;
+    final revision = snapshot.revision;
     final otherCanonicals = widget.data.cars
-        .where((c) => c.canonicalPlate != car.canonicalPlate)
+        .where((c) => c.canonicalPlate != current.canonicalPlate)
         .map((c) => c.canonicalPlate)
         .toSet();
     await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _CorrectPlateDialog(
-        car: car,
+        car: current,
         otherCanonicals: otherCanonicals,
         onSave: (display) =>
-            widget.onCorrect(car.canonicalPlate, revision, display),
+            widget.onCorrect(current.canonicalPlate, revision, display),
       ),
     );
   }
 
   Future<void> _openDelete(CarData car) async {
     if (!mounted) return;
-    final revision = widget.data.dataRevision;
+    final snapshot = widget.latestCar(car.canonicalPlate);
+    final current = snapshot.car;
+    if (current == null) return;
+    final revision = snapshot.revision;
     await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _DeletePlateDialog(
-        car: car,
+        car: current,
         revision: revision,
         onConfirm: widget.onDelete,
         refresh: (canonical) => widget.latestCar(canonical),
@@ -318,12 +346,7 @@ class _PlatePageState extends State<_PlatePage> {
       itemBuilder: (context, index) {
         final car = cars[index];
         final canonical = car.canonicalPlate;
-        final key = _rowKeys.putIfAbsent(
-          canonical,
-          () => GlobalKey(debugLabel: 'plate-row-$canonical'),
-        );
         return _PlateRow(
-          key: key,
           car: car,
           isCurrent: widget.data.selected == canonical,
           highlighted: _highlighted == canonical,
@@ -535,7 +558,6 @@ class _PlateRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   const _PlateRow({
-    super.key,
     required this.car,
     required this.isCurrent,
     required this.highlighted,
@@ -890,6 +912,7 @@ class _CorrectPlateDialogState extends State<_CorrectPlateDialog> {
             const SizedBox(height: 8),
             TextField(
               controller: _ctrl,
+              readOnly: _saving,
               maxLines: 1,
               autocorrect: false,
               enableSuggestions: false,
@@ -898,6 +921,7 @@ class _CorrectPlateDialogState extends State<_CorrectPlateDialog> {
               inputFormatters: const <TextInputFormatter>[
                 _AsciiUpperCaseFormatter(),
               ],
+              onEditingComplete: () {},
               onChanged: (_) {
                 if (_saveError != null) {
                   setState(() => _saveError = null);

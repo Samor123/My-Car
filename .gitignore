@@ -50,9 +50,13 @@ app.*.map.json
 # Project-private (never commit)
 PLAN.md
 data.json
+data.prev.json
+data.archive-*.json
+data.json.tmp*
 *backup*.json
 mycar-backup-*.json
 *.bak
+My Car plate design and staged execution.md
 
 # Signing / secrets / machine paths
 *.jks

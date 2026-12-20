@@ -208,6 +208,13 @@ bool _sameCarOrder(AppData a, AppData b) {
   return true;
 }
 
+bool _sameCarSet(AppData a, AppData b) {
+  if (a.cars.length != b.cars.length) return false;
+  final canonicals = a.cars.map((c) => c.canonicalPlate).toSet();
+  if (canonicals.length != a.cars.length) return false;
+  return b.cars.every((c) => canonicals.contains(c.canonicalPlate));
+}
+
 String _carOilDate(CarData car) => _restoreDateValue(car.oil?.lastChangeDate);
 String _carOilMileage(CarData car) =>
     car.oil == null ? 'Not set' : formatThousands(car.oil!.mileageAtChange);
@@ -466,8 +473,7 @@ class _RestorePreviewDialog extends StatelessWidget {
     final selectedChanged =
         currentData != null && backupData.selected != currentData.selected;
     final orderChanged = currentData != null &&
-        backupCars.isNotEmpty &&
-        currentCars.isNotEmpty &&
+        _sameCarSet(backupData, currentData) &&
         !_sameCarOrder(backupData, currentData);
 
     return _PremiumDialogFrame(

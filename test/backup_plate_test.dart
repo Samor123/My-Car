@@ -95,6 +95,13 @@ void main() {
         () => BackupData.fromJson(_backupJson(schemaVersion: 3)),
         BackupData.futureFormatMessage,
       );
+      _expectMessage(
+        () => BackupData.fromJson(<String, dynamic>{
+          ..._backupJson(),
+          'schemaVersion': 3.0,
+        }),
+        BackupData.futureFormatMessage,
+      );
       expect(
         BackupData.futureFormatMessage,
         isNot(BackupData.oldFormatMessage),
@@ -180,6 +187,12 @@ void main() {
           _backupJson(exportedAt: '2026-03-09T10:00:00+25:00'),
         ),
         'The backup export date has an invalid time zone.',
+      );
+      _expectMessage(
+        () => BackupData.fromJson(
+          _backupJson(exportedAt: '0001-01-01T00:00:00+23:59'),
+        ),
+        'The backup export date is not a valid date and time.',
       );
       _expectMessage(
         () => BackupData.fromJson(

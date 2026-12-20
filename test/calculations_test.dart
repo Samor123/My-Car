@@ -5,16 +5,16 @@ import 'package:mycar/data.dart';
 
 void main() {
   test('known day differences', () {
-    final today = DateTime(2026, 12, 17);
-    expect(daysLeft(DateTime(2027, 11, 30), today), 348);
-    expect(daysLeft(DateTime(2027, 10, 11), today), 298);
+    final today = DateTime(2026, 1, 1);
+    expect(daysLeft(DateTime(2026, 1, 31), today), 30);
+    expect(daysLeft(DateTime(2026, 3, 1), today), 59);
   });
 
   test('days left phrase', () {
-    final today = DateTime(2026, 12, 17);
-    expect(daysLeftPhrase(DateTime(2026, 12, 17), today), '0 days left');
-    expect(daysLeftPhrase(DateTime(2026, 12, 18), today), '1 day left');
-    expect(daysLeftPhrase(DateTime(2026, 12, 16), today), 'Expired');
+    final today = DateTime(2026, 1, 1);
+    expect(daysLeftPhrase(DateTime(2026, 1, 1), today), '0 days left');
+    expect(daysLeftPhrase(DateTime(2026, 1, 2), today), '1 day left');
+    expect(daysLeftPhrase(DateTime(2025, 12, 31), today), 'Expired');
   });
 
   test('oil remaining and over-limit', () {
@@ -44,7 +44,7 @@ void main() {
   });
 
   test('format thousands', () {
-    expect(formatThousands(124918), '124,918');
+    expect(formatThousands(123456), '123,456');
     expect(formatThousands(5000), '5,000');
     expect(formatThousands(-1000), '-1,000');
   });
@@ -57,7 +57,7 @@ void main() {
   });
 
   test('renewal ring fraction clamped', () {
-    final renewal = DateTime(2027, 10, 11);
+    final renewal = DateTime(2027, 6, 15);
     expect(renewalRingFraction(renewal, DateTime(2025, 1, 1)), 0.0);
     expect(renewalRingFraction(renewal, DateTime(2028, 1, 1)), 1.0);
   });
@@ -69,7 +69,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 3,
         'type': 'backup',
-        'exportedAt': '2026-12-17T10:00:00.000Z',
+        'exportedAt': '2025-05-02T10:00:00.000Z',
         'selected': null,
         'cars': <dynamic>[],
       }),
@@ -79,7 +79,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 2,
         'type': 'backup',
-        'exportedAt': '2026-12-17T10:00:00.000Z',
+        'exportedAt': '2025-05-02T10:00:00.000Z',
         'selected': 'TST101',
         'cars': <dynamic>[
           <String, dynamic>{
@@ -87,7 +87,7 @@ void main() {
             'odometerMiles': 100,
             'odometerUpdated': null,
             'oil': <String, dynamic>{
-              'lastChangeDate': '2026-01-01',
+              'lastChangeDate': '2025-01-01',
               'mileageAtChange': 200,
             },
             'insurance': null,
@@ -103,33 +103,30 @@ void main() {
     final data = BackupData.fromJson(<String, dynamic>{
       'schemaVersion': 2,
       'type': 'backup',
-      'exportedAt': '2026-12-17T10:00:00.000Z',
+      'exportedAt': '2025-05-02T10:00:00.000Z',
       'selected': 'TST101',
       'cars': <dynamic>[
         <String, dynamic>{
           'plate': 'TST 101',
-          'odometerMiles': 1000,
-          'odometerUpdated': '2026-12-17',
+          'odometerMiles': 2000,
+          'odometerUpdated': '2025-04-20',
           'oil': <String, dynamic>{
-            'lastChangeDate': '2026-10-04',
-            'mileageAtChange': 900,
+            'lastChangeDate': '2025-01-10',
+            'mileageAtChange': 1500,
           },
           'insurance': <String, dynamic>{
-            'allowanceMiles': 6000,
-            'periodStartMileage': 950,
-            'periodStart': '2026-12-01',
-            'periodEnd': '2027-11-30',
+            'allowanceMiles': 6400,
+            'periodStartMileage': 1200,
+            'periodStart': '2025-01-01',
+            'periodEnd': '2026-01-01',
           },
-          'renewals': <String, dynamic>{
-            'mot': '2027-10-11',
-            'permit': null,
-          },
+          'renewals': <String, dynamic>{'mot': '2026-06-01', 'permit': null},
         },
       ],
     });
     final car = data.data.selectedCar!;
-    expect(car.odometerMiles, 1000);
-    expect(car.oil!.mileageAtChange, 900);
+    expect(car.odometerMiles, 2000);
+    expect(car.oil!.mileageAtChange, 1500);
   });
 
   test('unknown fields refused', () {
@@ -137,7 +134,7 @@ void main() {
       () => BackupData.fromJson(<String, dynamic>{
         'schemaVersion': 2,
         'type': 'backup',
-        'exportedAt': '2026-12-17T10:00:00.000Z',
+        'exportedAt': '2025-05-02T10:00:00.000Z',
         'selected': null,
         'cars': <dynamic>[],
         'extraField': 999,

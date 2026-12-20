@@ -33,7 +33,7 @@ void main() {
       (tester) async {
     await openDialog(tester, currentOdometer: 0);
 
-    await tester.enterText(find.byType(TextField).at(0), '6000');
+    await tester.enterText(find.byType(TextField).at(0), '6400');
     await tester.enterText(find.byType(TextField).at(1), '250');
     await tester.tap(find.text('Save insurance'));
     await tester.pump();
@@ -51,7 +51,7 @@ void main() {
       (tester) async {
     await openDialog(tester, currentOdometer: 0);
 
-    await tester.enterText(find.byType(TextField).at(0), '6000');
+    await tester.enterText(find.byType(TextField).at(0), '6400');
     await tester.tap(find.text('Save insurance'));
     await tester.pump();
 
@@ -68,7 +68,7 @@ void main() {
       (tester) async {
     await openDialog(tester, currentOdometer: 1000);
 
-    await tester.enterText(find.byType(TextField).at(0), '6000');
+    await tester.enterText(find.byType(TextField).at(0), '6400');
     await tester.enterText(find.byType(TextField).at(1), '1500');
     await tester.tap(find.text('Save insurance'));
     await tester.pump();

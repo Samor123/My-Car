@@ -39,7 +39,7 @@ CarData _synthetic({
         'mileageAtChange': (odometer - 4210).clamp(0, maxMiles),
       },
       'insurance': <String, dynamic>{
-        'allowanceMiles': 6000,
+        'allowanceMiles': 6400,
         'periodStartMileage': (odometer - 5210).clamp(0, maxMiles),
         'periodStart': '2026-01-10',
         'periodEnd': '2027-01-10',

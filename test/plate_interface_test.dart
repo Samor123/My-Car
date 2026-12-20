@@ -125,7 +125,7 @@ CarData _carA() => CarData.fromJson(<String, dynamic>{
     'mileageAtChange': 2500,
   },
   'insurance': <String, dynamic>{
-    'allowanceMiles': 6000,
+    'allowanceMiles': 6400,
     'periodStartMileage': 1500,
     'periodStart': '2026-01-01',
     'periodEnd': '2027-01-01',
@@ -306,7 +306,7 @@ void main() {
 
         await _openSettingsTile(tester, 'Insurance allowance');
         _expectDialogTitle(tester, 'Insurance · AAA 111');
-        expect(_fieldText(tester, 0), '6000');
+        expect(_fieldText(tester, 0), '6400');
         expect(_fieldText(tester, 1), '1500');
         expect(_fieldText(tester, 2), '01 / 01 / 2026');
         expect(_fieldText(tester, 3), '01 / 01 / 2027');
@@ -399,7 +399,7 @@ void main() {
 
         await _openSettingsTile(tester, 'Insurance allowance');
         _expectDialogTitle(tester, 'Insurance · CCC 333');
-        await tester.enterText(find.byType(TextField).at(0), '6000');
+        await tester.enterText(find.byType(TextField).at(0), '6400');
         await tester.enterText(find.byType(TextField).at(1), '250');
         await tester.tap(find.text('Save insurance'));
         await tester.pump();
@@ -613,6 +613,16 @@ void main() {
         await _pumpHome(tester, gated);
         await _openPlatePage(tester);
         final field = find.byType(TextField);
+        await tester.enterText(field, 'x');
+        await tester.pump();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+        expect(
+          find.text('Plate must be 2 to 7 characters, up to 8 with a space'),
+          findsOneWidget,
+        );
+
         await tester.enterText(field, 'new 12');
         await tester.pump();
         expect(_fieldText(tester, 0), 'NEW 12');
@@ -620,6 +630,7 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await _pumpUntil(tester, () => gated.gates.length == 1);
         expect(_fieldText(tester, 0), 'NEW 12');
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.tap(find.text('Add'), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 50));
@@ -646,6 +657,34 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump(const Duration(milliseconds: 50));
         expect(gated.gates.length, 1);
+      },
+    );
+
+    testWidgets(
+      'typing during a pending Add is kept instead of being cleared',
+      (tester) async {
+        final gated = _GatedStore(
+          _appData(<CarData>[_carA(), _carB()], selected: _canonA),
+        );
+        await _pumpHome(tester, gated);
+        await _openPlatePage(tester);
+        final field = find.byType(TextField);
+        await tester.enterText(field, 'new 12');
+        await tester.pump();
+        await tester.tap(find.text('Add'));
+        await _pumpUntil(tester, () => gated.gates.length == 1);
+        await tester.enterText(field, 'xyz 34');
+        await tester.pump();
+
+        gated.gates[0].complete();
+        await tester.pumpAndSettle();
+        expect(gated.data.cars.map((c) => c.plate).toList(), <String>[
+          _plateA,
+          _plateB,
+          'NEW 12',
+        ]);
+        expect(_fieldText(tester, 0), 'XYZ 34');
+        expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
       },
     );
 
@@ -1075,6 +1114,7 @@ void main() {
             hasTapAction: true,
           ),
         );
+        expect(find.bySemanticsLabel('AAA 111'), findsNothing);
         expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget);
         expect(
           find.ancestor(
@@ -1265,6 +1305,69 @@ void main() {
         expect(gated.data.carWithCanonical(_canonA)!.odometerMiles, 3200);
         expect(gated.data.carWithCanonical(_canonB)!.odometerMiles, 4500);
         expect(gated.completedSaves, 1);
+      },
+    );
+
+    testWidgets(
+      'edit opened for A saves to A after saved selection moves to B',
+      (tester) async {
+        final gated = _GatedStore(
+          _appData(<CarData>[_carA(), _carB()], selected: _canonA),
+        );
+        await _pumpHome(tester, gated);
+
+        await tester.tap(find.byKey(const Key('odometer-plate-switch')));
+        await tester.pumpAndSettle();
+        await tester.tap(_inDialog(find.text(_plateB)));
+        await tester.pumpAndSettle();
+        await _pumpUntil(tester, () => gated.gates.length == 1);
+        expect(find.text(_plateB), findsOneWidget);
+
+        // Queue a return to A while B's switch is still in flight.
+        await tester.tap(find.byKey(const Key('odometer-plate-switch')));
+        await tester.pumpAndSettle();
+        expect(_inDialog(find.text('Current')), findsOneWidget);
+        await tester.tap(_inDialog(find.text(_plateA)));
+        await tester.pumpAndSettle();
+        expect(find.text(_plateA), findsOneWidget);
+
+        await _openSettingsTile(tester, 'Update reading');
+        _expectDialogTitle(tester, 'Update reading · AAA 111');
+        await tester.enterText(find.byType(TextField), '3500');
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        expect(gated.gates.length, 1);
+
+        // B's switch completes first, so the saved selection becomes B.
+        gated.gates[0].complete();
+        await _pumpUntil(tester, () => gated.gates.length == 2);
+        expect(gated.data.selected, _canonB);
+        expect(_inDialog(find.text('Update reading · AAA 111')), findsOneWidget);
+
+        // The queued switch back to A fails; selection stays B and the dialog
+        // remains open with the user's value.
+        gated.failGate(1, StateError('switch failed'));
+        gated.gates[1].complete();
+        await _pumpUntil(tester, () => gated.gates.length == 3);
+        expect(
+          find.text('Could not switch to AAA 111. Showing BBB 222.'),
+          findsOneWidget,
+        );
+        expect(
+          _inDialog(find.text('Update reading · AAA 111')),
+          findsOneWidget,
+        );
+        expect(_fieldText(tester, 0), '3500');
+
+        // The edit is still written to the plate it was opened for.
+        gated.gates[2].complete();
+        await tester.pumpAndSettle();
+        expect(gated.data.selected, _canonB);
+        expect(gated.data.carWithCanonical(_canonA)!.odometerMiles, 3500);
+        expect(gated.data.carWithCanonical(_canonB)!.odometerMiles, 4100);
+        expect(find.text('Update reading · AAA 111'), findsNothing);
+        expect(find.text(_plateB), findsOneWidget);
       },
     );
 

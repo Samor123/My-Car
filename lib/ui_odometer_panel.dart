@@ -218,10 +218,13 @@ Widget _odometerInfo({
             height: plateHeight,
             child: Transform.translate(
               offset: Offset(plateRightShift, -plateLift),
-              child: _odometerPlate(
-                plate,
-                plateHeight,
-                showChevron: showPlateChevron,
+              child: ExcludeSemantics(
+                excluding: showPlateChevron,
+                child: _odometerPlate(
+                  plate,
+                  plateHeight,
+                  showChevron: showPlateChevron,
+                ),
               ),
             ),
           ),

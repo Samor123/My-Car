@@ -94,7 +94,7 @@ void main() {
       currentOdometer: 0,
       today: DateTime(2100, 12, 31),
       insurance: InsuranceData(
-        allowanceMiles: 6000,
+        allowanceMiles: 6400,
         periodStartMileage: 0,
         periodStart: DateTime(2100, 12, 31),
         periodEnd: DateTime(2101, 1, 1),
@@ -120,7 +120,7 @@ void main() {
       currentOdometer: 0,
       today: DateTime(2026, 1, 15),
       insurance: InsuranceData(
-        allowanceMiles: 6000,
+        allowanceMiles: 6400,
         periodStartMileage: 0,
         periodStart: DateTime(2200, 1, 1),
         periodEnd: DateTime(2200, 1, 2),
@@ -140,7 +140,7 @@ void main() {
       currentOdometer: 1000,
       today: DateTime(2026, 1, 10),
       insurance: InsuranceData(
-        allowanceMiles: 6000,
+        allowanceMiles: 6400,
         periodStartMileage: 900,
         periodStart: DateTime(2026, 1, 10),
         periodEnd: DateTime(2026, 1, 20),
@@ -168,7 +168,7 @@ void main() {
       currentOdometer: 1000,
       today: DateTime(2026, 1, 10),
       insurance: InsuranceData(
-        allowanceMiles: 6000,
+        allowanceMiles: 6400,
         periodStartMileage: 900,
         periodStart: DateTime(2026, 1, 10),
         periodEnd: DateTime(2026, 1, 20),
