@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +184,61 @@ void main() {
     expect(plateRect.overlaps(numberRect), isFalse);
     expect(plateRect.overlaps(milesRect), isFalse);
   });
+
+  testWidgets(
+    'plate card is 15% wider at the same height with a larger bold number',
+    (tester) async {
+      Finder plateCard() => find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration! as BoxDecoration).gradient is LinearGradient &&
+            ((widget.decoration! as BoxDecoration).gradient! as LinearGradient)
+                .colors
+                .contains(const Color(0xffffdc45)),
+      );
+      double widenedWidth(double cardWidth) {
+        final hPad = (cardWidth * 0.045).clamp(12.0, 20.0);
+        final baseGauge = (cardWidth * 0.28).clamp(66.0, 220.0);
+        final gaugeGap = (cardWidth * 0.032).clamp(10.0, 18.0);
+        final infoGap = (cardWidth * 0.036).clamp(11.0, 20.0);
+        final reference = math.max(
+          0.0,
+          cardWidth - hPad * 2 - baseGauge - gaugeGap - 7.0 - infoGap,
+        );
+        return (reference * 0.48).clamp(0.0, 174.0) * 1.15;
+      }
+
+      double plateHeight(double cardWidth) =>
+          ((cardWidth * 0.088).clamp(24.0, 46.0)).clamp(24.0, 44.0);
+
+      for (final width in <double>[430, 280, 800]) {
+        await _pumpHome(
+          tester,
+          _MemoryStore(_synthetic(plate: 'AB 34CD')),
+          width: width,
+          height: width == 800 ? 1200 : 1000,
+        );
+        expect(tester.takeException(), isNull);
+        final cardWidth = tester.getSize(_odometerCard()).width;
+        final height = plateHeight(cardWidth);
+        final rect = tester.getRect(plateCard());
+        expect(
+          rect.width,
+          closeTo(widenedWidth(cardWidth), 0.01),
+          reason: '$width',
+        );
+        expect(rect.height, closeTo(height, 0.01), reason: '$width');
+        final text = tester.widget<Text>(find.text('AB 34CD'));
+        expect(
+          text.style!.fontSize,
+          closeTo(height * 0.62, 1e-6),
+          reason: '$width',
+        );
+        expect(text.style!.fontWeight, FontWeight.w900, reason: '$width');
+      }
+    },
+  );
 
   testWidgets('long values render without overflow at narrow, scaled and tablet widths',
       (tester) async {

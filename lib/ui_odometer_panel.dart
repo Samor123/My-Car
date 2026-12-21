@@ -13,6 +13,11 @@ const List<Shadow> _odometerSoftShadow = [
   Shadow(color: Color(0x4d000a1f), blurRadius: 6, offset: Offset(0, 1)),
 ];
 
+// Home-card registration plate: 15% wider than the original slot and a
+// slightly larger bold number, both anchored to the unchanged plate height.
+const double _odometerPlateWidthBoost = 1.15;
+const double _odometerPlateFontRatio = 0.62;
+
 Widget _odometerPanel(
   CarData data,
   DateTime today, {
@@ -56,7 +61,9 @@ Widget _odometerPanel(
             dividerWidth -
             referenceInfoGap,
       );
-      final plateWidth = (plateReferenceWidth * 0.48).clamp(0.0, 174.0);
+      final plateWidth =
+          (plateReferenceWidth * 0.48).clamp(0.0, 174.0) *
+          _odometerPlateWidthBoost;
       // Fine optical adjustments: plate up/right.
       final plateLift = (width * 0.020).clamp(5.0, 9.0);
       final plateRightShift = (width * 0.012).clamp(3.0, 6.0);
@@ -224,6 +231,7 @@ Widget _odometerInfo({
                   plate,
                   plateHeight,
                   showChevron: showPlateChevron,
+                  fontRatio: _odometerPlateFontRatio,
                 ),
               ),
             ),
@@ -276,11 +284,12 @@ Widget _odometerPlate(
   String plate,
   double height, {
   bool showChevron = false,
+  double fontRatio = 0.56,
 }) {
   final border = math.max(1.4, height * 0.05);
   final pad = height * 0.125;
   final innerHeight = math.max(0.0, height - pad * 2 - border * 2);
-  final font = height * 0.56;
+  final font = height * fontRatio;
   final radius = height * 0.2;
   return Directionality(
     textDirection: TextDirection.ltr,
