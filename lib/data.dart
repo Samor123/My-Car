@@ -140,6 +140,54 @@ class PlateNumber {
   }
 }
 
+/// A brand whose logo and name can be shown under the registration plate.
+class CarBrand {
+  final String name;
+
+  const CarBrand(this.name);
+
+  String get assetPath => 'assets/Car Logo/$name.png';
+
+  @override
+  bool operator ==(Object other) => other is CarBrand && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  /// Parses the stored brand name. Null/missing means no brand is set.
+  static CarBrand? parse(Object? raw, {String field = 'brand'}) {
+    if (raw == null) return null;
+    if (raw is! String) {
+      throw FormatException('$field must be a string or null');
+    }
+    for (final brand in carBrands) {
+      if (brand.name == raw) return brand;
+    }
+    throw FormatException('$field is not a supported car brand');
+  }
+}
+
+/// Available brands, in the order shown in the Settings picker.
+const List<CarBrand> carBrands = <CarBrand>[
+  CarBrand('Audi'),
+  CarBrand('BMW'),
+  CarBrand('BYD'),
+  CarBrand('Honda'),
+  CarBrand('Hyundai'),
+  CarBrand('Jaecoo'),
+  CarBrand('Kia'),
+  CarBrand('Lexus'),
+  CarBrand('Mercedes-Benz'),
+  CarBrand('MG'),
+  CarBrand('Mitsubishi'),
+  CarBrand('Peugeot'),
+  CarBrand('Renault'),
+  CarBrand('Skoda'),
+  CarBrand('Toyota'),
+  CarBrand('Vauxhall'),
+  CarBrand('Volkswagen'),
+];
+
 /// A date-only value. All dates in the app are dates only.
 
 class OilData {
@@ -221,6 +269,7 @@ class CarData {
   final InsuranceData? insurance;
   final DateTime? motRenewal;
   final DateTime? permitRenewal;
+  final CarBrand? brand;
 
   const CarData({
     required this.plate,
@@ -230,6 +279,7 @@ class CarData {
     required this.insurance,
     required this.motRenewal,
     required this.permitRenewal,
+    this.brand,
   });
 
   /// A new empty car with only its plate set.
@@ -258,6 +308,8 @@ class CarData {
     bool clearMot = false,
     DateTime? permitRenewal,
     bool clearPermit = false,
+    CarBrand? brand,
+    bool clearBrand = false,
   }) {
     return CarData(
       plate: plate ?? this.plate,
@@ -269,11 +321,13 @@ class CarData {
       insurance: clearInsurance ? null : (insurance ?? this.insurance),
       motRenewal: clearMot ? null : (motRenewal ?? this.motRenewal),
       permitRenewal: clearPermit ? null : (permitRenewal ?? this.permitRenewal),
+      brand: clearBrand ? null : (brand ?? this.brand),
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'plate': plate,
+    if (brand != null) 'brand': brand!.name,
     'odometerMiles': odometerMiles,
     'odometerUpdated': odometerUpdated == null ? null : _iso(odometerUpdated!),
     'oil': oil?.toJson(),
@@ -286,15 +340,23 @@ class CarData {
 
   static CarData fromJson(Object? raw) {
     final m = _requireObject(raw, 'Car');
-    _requireExactKeys(m, const {
-      'plate',
-      'odometerMiles',
-      'odometerUpdated',
-      'oil',
-      'insurance',
-      'renewals',
-    }, 'Car');
+    _requireExactKeys(
+      m,
+      const {
+        'plate',
+        'odometerMiles',
+        'odometerUpdated',
+        'oil',
+        'insurance',
+        'renewals',
+      },
+      'Car',
+      // Absent in schema-version-2 files and backups written before the
+      // optional car brand existed; missing/null both mean unset.
+      optional: const {'brand'},
+    );
     final plate = PlateNumber.normalize(m['plate']);
+    final brand = CarBrand.parse(m['brand']);
     final odometer = _parseNonNegInt(m['odometerMiles'], 'odometerMiles');
     final updated = _parseIsoDateOrNull(
       m['odometerUpdated'],
@@ -326,6 +388,7 @@ class CarData {
       insurance: insurance,
       motRenewal: mot,
       permitRenewal: permit,
+      brand: brand,
     );
     car.validateFields();
     return car;
@@ -1409,10 +1472,11 @@ Map<String, dynamic> _requireObject(Object? raw, String context) {
 void _requireExactKeys(
   Map<String, dynamic> m,
   Set<String> expected,
-  String context,
-) {
+  String context, {
+  Set<String> optional = const <String>{},
+}) {
   for (final key in m.keys) {
-    if (!expected.contains(key)) {
+    if (!expected.contains(key) && !optional.contains(key)) {
       throw FormatException('$context has an unknown field: $key');
     }
   }

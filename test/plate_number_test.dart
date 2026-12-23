@@ -325,7 +325,7 @@ void main() {
     });
 
     testWidgets(
-      'all six Settings tiles stay reachable at short height and narrow width',
+      'all seven Settings tiles stay reachable at short height and narrow width',
       (tester) async {
         for (final size in <Size>[const Size(640, 360), const Size(320, 300)]) {
           for (final scale in <double>[1.5, 2.0]) {
@@ -340,6 +340,7 @@ void main() {
 
             const titles = <String>[
               'Number plate',
+              'Car brand',
               'Update reading',
               'Oil change',
               'Insurance allowance',

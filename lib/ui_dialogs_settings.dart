@@ -2,6 +2,7 @@ part of 'home_screen.dart';
 
 enum _SettingsAction {
   numberPlate,
+  carBrand,
   updateReading,
   oilChange,
   insuranceAllowance,
@@ -162,11 +163,13 @@ class _SettingsTile extends StatelessWidget {
 
 class _SettingsDialog extends StatelessWidget {
   final String? selectedPlate;
+  final CarBrand? selectedBrand;
   final int carCount;
 
   const _SettingsDialog({
     required this.selectedPlate,
     required this.carCount,
+    this.selectedBrand,
   });
 
   String get _plateDescription {
@@ -206,6 +209,17 @@ class _SettingsDialog extends StatelessWidget {
             onTap: () => Navigator.pop(context, _SettingsAction.numberPlate),
           ),
           if (carCount > 0) ...[
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Icons.workspace_premium_outlined,
+              iconColor: _premiumNavy,
+              iconBg: const Color(0xffe3e8f2),
+              title: 'Car brand',
+              subtitle: selectedBrand == null
+                  ? 'Choose the logo under the plate'
+                  : '${selectedBrand!.name} · Tap to change',
+              onTap: () => Navigator.pop(context, _SettingsAction.carBrand),
+            ),
             const SizedBox(height: 12),
             _SettingsTile(
               icon: Icons.speed_rounded,

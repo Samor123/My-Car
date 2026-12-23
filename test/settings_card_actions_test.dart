@@ -88,7 +88,7 @@ String _fieldDate(DateTime d) =>
 
 void main() {
   testWidgets(
-    'Settings lists Number plate first and the remaining five actions in exact order',
+    'Settings lists Number plate first, Car brand second, and all actions in exact order',
     (tester) async {
       _setView(tester);
       await _pumpHome(tester, _MemoryStore(_savedData()));
@@ -106,6 +106,7 @@ void main() {
         findsNothing,
       );
       expect(inDialog(find.byIcon(Icons.directions_car_outlined)), findsOneWidget);
+      expect(inDialog(find.byIcon(Icons.workspace_premium_outlined)), findsOneWidget);
       expect(inDialog(find.byIcon(Icons.water_drop_outlined)), findsOneWidget);
       expect(
         inDialog(find.byIcon(Icons.verified_user_outlined)),
@@ -114,6 +115,7 @@ void main() {
 
       const titles = <String>[
         'Number plate',
+        'Car brand',
         'Update reading',
         'Oil change',
         'Insurance allowance',
@@ -122,6 +124,7 @@ void main() {
       ];
       const subtitles = <String>[
         'TST 101 · 1 car',
+        'Choose the logo under the plate',
         'Change the current odometer',
         'Change the oil-change date and mileage',
         'Change the insurance allowance and period',

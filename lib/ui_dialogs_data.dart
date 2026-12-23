@@ -273,6 +273,13 @@ class _RestoreCarCard extends StatelessWidget {
     if (other != null && car.plate != other.plate) {
       add('Number plate', car.plate, other.plate);
     }
+    if (car.brand != null || other?.brand != null) {
+      add(
+        'Car brand',
+        car.brand?.name ?? 'Not set',
+        other == null ? null : (other.brand?.name ?? 'Not set'),
+      );
+    }
     add(
       'Odometer',
       formatThousands(car.odometerMiles),

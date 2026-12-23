@@ -19,6 +19,7 @@ part 'ui_plate_page.dart';
 part 'ui_dialog_frames.dart';
 part 'ui_dialogs_forms.dart';
 part 'ui_dialogs_settings.dart';
+part 'ui_dialogs_brand.dart';
 part 'ui_dialogs_data.dart';
 
 String todayIso() {
@@ -234,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (_) => _SettingsDialog(
         selectedPlate: selectedCar.plate,
+        selectedBrand: selectedCar.brand,
         carCount: visible.cars.length,
       ),
     );
@@ -241,6 +243,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (action == _SettingsAction.numberPlate) {
       if (_loadError != null) return;
       setState(() => _platePageOpen = true);
+    } else if (action == _SettingsAction.carBrand) {
+      await _showCarBrand();
     } else if (action == _SettingsAction.updateReading) {
       await _showUpdateReading();
     } else if (action == _SettingsAction.oilChange) {
@@ -565,6 +569,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               newCar = newCar.copyWith(permitRenewal: result.permitRenewal);
             }
             return newCar;
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCarBrand() async {
+    if (_loadError != null) return;
+    final visible = _visibleData;
+    final car = visible.selectedCar;
+    if (car == null) return;
+    final canonical = car.canonicalPlate;
+    final revision = _data.dataRevision;
+    await showDialog<_CarBrandResult>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _CarBrandDialog(
+        brand: car.brand,
+        plate: car.plate,
+        onSave: (brand) => _commitCarEdit(
+          canonical: canonical,
+          revision: revision,
+          transform: (c) {
+            if (brand == null) {
+              return c.brand == null ? c : c.copyWith(clearBrand: true);
+            }
+            if (c.brand == brand) return c;
+            return c.copyWith(brand: brand);
           },
         ),
       ),

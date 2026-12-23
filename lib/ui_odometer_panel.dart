@@ -5,6 +5,14 @@ part of 'home_screen.dart';
 // overlays, compositing to #206ce0 — it keeps 4.65:1 contrast, and pure
 // white keeps 4.90:1 (WCAG AA requires 4.5:1 for normal-sized text).
 const Color _odometerSecondary = Color(0xf5ffffff);
+// Gold brand name close to the logo colour; contrast is >= 4.5:1 on the
+// measured brand-area backdrop (and >= 3.7:1 even on the conservative #206ce0
+// card highlight), reinforced by a dark halo shadow.
+const Color _odometerBrandText = Color(0xffffde7a);
+const List<Shadow> _odometerBrandShadow = [
+  Shadow(color: Color(0xcc0a1f44), blurRadius: 4, offset: Offset(0, 1)),
+  Shadow(color: Color(0x800a1f44), blurRadius: 1.2, offset: Offset(0, 0.5)),
+];
 
 const List<Shadow> _odometerNumberShadow = [
   Shadow(color: Color(0x73000a1f), blurRadius: 10, offset: Offset(0, 3)),
@@ -73,6 +81,51 @@ Widget _odometerPanel(
       );
       const radius = 24.0;
       final topInset = gaugeSize * 0.07;
+      // The info column always fills the gauge height, so adding or clearing
+      // the brand never changes the card height or shifts its neighbours.
+      final infoHeight = math.max(0.0, gaugeSize - topInset);
+      final brandGap = (plateHeight * 0.06).clamp(0.8, 2.4);
+      final brandTop = plateHeight - plateLift + brandGap;
+      // The larger logo may use a little of the card's bottom padding while
+      // staying clear of the update strip.
+      final brandBottomAllowance = math.max(0.0, vPad * 0.8 - 1.5);
+      final brandAreaHeight = math.max(
+        0.0,
+        infoHeight - brandTop + brandBottomAllowance,
+      );
+      final baseBrandLogo = (width * 0.09).clamp(20.0, 72.0);
+      final baseBrandFont = (width * 0.032).clamp(8.0, 18.0);
+      final baseBrandLineHeight = baseBrandFont * 1.15;
+      final baseBrandLogoGap = (baseBrandLogo * 0.05).clamp(0.6, 2.4);
+      final baseBrandArea = math.max(0.0, infoHeight - brandTop);
+      final baseVisibleLogo = math.max(
+        0.0,
+        math.min(
+          baseBrandLogo,
+          baseBrandArea - baseBrandLineHeight - baseBrandLogoGap,
+        ),
+      );
+      // Logo 15% larger again over the previous version (two 15% steps);
+      // the name keeps its reduced size.
+      const brandLogoScale = 1.15 * 1.15;
+      final brandFont = baseBrandFont * 0.9;
+      final brandLineHeight = brandFont * 1.15;
+      final brandLogoGap = (baseVisibleLogo * brandLogoScale * 0.05).clamp(
+        0.6,
+        2.4,
+      );
+      final brandLogoSize = math.max(
+        0.0,
+        math.min(
+          baseVisibleLogo * brandLogoScale,
+          brandAreaHeight - brandLineHeight - brandLogoGap,
+        ),
+      );
+      final numberGap = (numberFont * 0.1).clamp(2.0, 6.0);
+      final numberLineHeight = math.max(
+        0.0,
+        math.min(numberFont * 1.05, infoHeight - plateHeight - numberGap),
+      );
       final plateVisualLeft = width - hPad - plateWidth + plateRightShift;
       final plateVisualTop = vPad + topInset - plateLift;
       final hitWidth = math.min(width, math.max(48.0, plateWidth));
@@ -127,16 +180,28 @@ Widget _odometerPanel(
                         Expanded(
                           child: Padding(
                             padding: EdgeInsets.only(top: topInset),
-                            child: _odometerInfo(
-                              data: data,
-                              headingFont: headingFont,
-                              numberFont: numberFont,
-                              milesFont: milesFont,
-                              plateWidth: plateWidth,
-                              plateHeight: plateHeight,
-                              plateLift: plateLift,
-                              plateRightShift: plateRightShift,
-                              showPlateChevron: canSwitchPlate,
+                            child: SizedBox(
+                              height: infoHeight,
+                              child: _odometerInfo(
+                                data: data,
+                                headingFont: headingFont,
+                                numberFont: numberFont,
+                                milesFont: milesFont,
+                                plateWidth: plateWidth,
+                                plateHeight: plateHeight,
+                                plateLift: plateLift,
+                                plateRightShift: plateRightShift,
+                                showPlateChevron: canSwitchPlate,
+                                infoHeight: infoHeight,
+                                numberGap: numberGap,
+                                numberLineHeight: numberLineHeight,
+                                brandTop: brandTop,
+                                brandAreaHeight: brandAreaHeight,
+                                brandLogoSize: brandLogoSize,
+                                brandFont: brandFont,
+                                brandLineHeight: brandLineHeight,
+                                brandLogoGap: brandLogoGap,
+                              ),
                             ),
                           ),
                         ),
@@ -189,91 +254,187 @@ Widget _odometerInfo({
   required double plateLift,
   required double plateRightShift,
   required bool showPlateChevron,
+  required double infoHeight,
+  required double numberGap,
+  required double numberLineHeight,
+  required double brandTop,
+  required double brandAreaHeight,
+  required double brandLogoSize,
+  required double brandFont,
+  required double brandLineHeight,
+  required double brandLogoGap,
 }) {
   final plate = data.plate;
-  return Column(
+  final brand = data.brand;
+  return Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
     children: [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Odometer',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: headingFont,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.2,
-                  height: 1.15,
-                  shadows: _odometerSoftShadow,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Fixed slot keeps the card height and heading position identical
-          // whether the plate is set, cleared or carries a long value.
-          SizedBox(
-            width: plateWidth,
-            height: plateHeight,
-            child: Transform.translate(
-              offset: Offset(plateRightShift, -plateLift),
-              child: ExcludeSemantics(
-                excluding: showPlateChevron,
-                child: _odometerPlate(
-                  plate,
-                  plateHeight,
-                  showChevron: showPlateChevron,
-                  fontRatio: _odometerPlateFontRatio,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      SizedBox(height: (numberFont * 0.1).clamp(2.0, 6.0)),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              formatThousands(data.odometerMiles),
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: numberFont,
-                fontWeight: FontWeight.w800,
-                height: 1.05,
-                letterSpacing: -0.4,
-                shadows: _odometerNumberShadow,
+            SizedBox(
+              height: plateHeight,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Odometer',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: headingFont,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                      height: 1.15,
+                      shadows: _odometerSoftShadow,
+                    ),
+                  ),
+                ),
               ),
             ),
-            SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
-            Text(
-              'miles',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                color: _odometerSecondary,
-                fontSize: milesFont,
-                fontWeight: FontWeight.w500,
-                height: 1.1,
-                shadows: _odometerSoftShadow,
+            SizedBox(height: numberGap),
+            SizedBox(
+              height: numberLineHeight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      formatThousands(data.odometerMiles),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: numberFont,
+                        fontWeight: FontWeight.w800,
+                        height: 1.05,
+                        letterSpacing: -0.4,
+                        shadows: _odometerNumberShadow,
+                      ),
+                    ),
+                    SizedBox(width: (numberFont * 0.2).clamp(5.0, 10.0)),
+                    Text(
+                      'miles',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: _odometerSecondary,
+                        fontSize: milesFont,
+                        fontWeight: FontWeight.w500,
+                        height: 1.1,
+                        shadows: _odometerSoftShadow,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
+        ),
+      ),
+      const SizedBox(width: 8),
+      // Fixed right slot keeps the card height and heading position identical
+      // whether the plate and brand are set, cleared or carry long values.
+      SizedBox(
+        width: plateWidth,
+        height: infoHeight,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: plateHeight,
+              child: Transform.translate(
+                offset: Offset(plateRightShift, -plateLift),
+                child: ExcludeSemantics(
+                  excluding: showPlateChevron,
+                  child: _odometerPlate(
+                    plate,
+                    plateHeight,
+                    showChevron: showPlateChevron,
+                    fontRatio: _odometerPlateFontRatio,
+                  ),
+                ),
+              ),
+            ),
+            if (brand != null &&
+                brandAreaHeight > 0 &&
+                brandLogoSize > 0 &&
+                brandLineHeight > 0)
+              Positioned(
+                // Same horizontal shift as the plate so both centres sit on
+                // one vertical axis.
+                left: plateRightShift,
+                right: -plateRightShift,
+                top: brandTop,
+                height: brandAreaHeight,
+                child: _odometerBrand(
+                  brand: brand,
+                  logoSize: brandLogoSize,
+                  fontSize: brandFont,
+                  lineHeight: brandLineHeight,
+                  logoGap: brandLogoGap,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+Widget _odometerBrand({
+  required CarBrand brand,
+  required double logoSize,
+  required double fontSize,
+  required double lineHeight,
+  required double logoGap,
+}) {
+  return Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    mainAxisSize: MainAxisSize.max,
+    children: [
+      SizedBox(
+        width: logoSize,
+        height: logoSize,
+        child: Image(
+          image: AssetImage(brand.assetPath),
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          excludeFromSemantics: true,
+        ),
+      ),
+      SizedBox(height: logoGap),
+      SizedBox(
+        height: lineHeight,
+        width: double.infinity,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: Text(
+            brand.name,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _odometerBrandText,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.25,
+              height: 1.15,
+              shadows: _odometerBrandShadow,
+            ),
+          ),
         ),
       ),
     ],
