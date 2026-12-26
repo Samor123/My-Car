@@ -80,7 +80,7 @@ Widget _odometerPanel(
       final brandTop = plateHeight - plateLift + brandGap;
       // The larger logo may use a little of the card's bottom padding while
       // staying clear of the update strip.
-      final brandBottomAllowance = math.max(0.0, vPad * 0.8 - 1.5);
+      final brandBottomAllowance = math.max(0.0, vPad * 0.8 - 1.0);
       final brandAreaHeight = math.max(
         0.0,
         infoHeight - brandTop + brandBottomAllowance,
@@ -97,13 +97,21 @@ Widget _odometerPanel(
           baseBrandArea - baseBrandLineHeight - baseBrandLogoGap,
         ),
       );
-      // The brand name is no longer drawn, so the logo grows another 15% over
-      // its previous visible size and may use the freed area without changing
-      // the card height or shifting the update strip.
+      // The brand name is no longer drawn; the logo grows again over its
+      // previous visible size (10%, or 20% for the selected larger marks) and
+      // may use the freed area without changing the card height or shifting
+      // the update strip.
+      const largeBrandNames = <String>{'Audi', 'BYD', 'Jaecoo'};
+      final brandGrowth = largeBrandNames.contains(data.brand?.name)
+          ? 1.20
+          : 1.10;
       const brandLogoScale = 1.15 * 1.15 * 1.15;
       final brandLogoSize = math.max(
         0.0,
-        math.min(baseVisibleLogo * brandLogoScale, brandAreaHeight),
+        math.min(
+          baseVisibleLogo * brandLogoScale * brandGrowth,
+          brandAreaHeight,
+        ),
       );
       final numberGap = (numberFont * 0.1).clamp(2.0, 6.0);
       final numberLineHeight = math.max(

@@ -579,30 +579,59 @@ void main() {
       },
     );
 
-    testWidgets('renders the logo 15% larger than the previous size', (
-      tester,
-    ) async {
-      for (final c in <({double width, double previous, double expected})>[
-        (width: 430, previous: 43.86, expected: 43.86 * 1.15),
-        (width: 280, previous: 24.24, expected: 24.24 * 1.15),
-        (width: 800, previous: 91.41, expected: 91.41 * 1.15),
-      ]) {
-        await _pumpHome(
-          tester,
-          _MemoryStore(_savedData(brand: 'Vauxhall')),
-          size: Size(c.width, 1000),
-        );
-        expect(tester.takeException(), isNull, reason: '${c.width}dp');
-        final logoRect = tester.getRect(_brandImage('Vauxhall'));
-        expect(
-          logoRect.width,
-          closeTo(c.expected, 0.25),
-          reason: '${c.width}dp width (was ${c.previous})',
-        );
-        expect(logoRect.height, closeTo(logoRect.width, 0.01));
-        expect(find.text('Vauxhall'), findsNothing);
-      }
-    });
+    testWidgets(
+      'renders default logos 10% larger and Audi, BYD, Jaecoo 20% larger',
+      (tester) async {
+        // Logo widths produced by the previous build at each card width.
+        final previousByWidth = <(double, double)>[
+          (430, 50.44),
+          (320, 36.50),
+          (280, 27.88),
+          (800, 105.12),
+        ];
+        for (final (width, previous) in previousByWidth) {
+          final expected = previous * 1.10;
+          await _pumpHome(
+            tester,
+            _MemoryStore(_savedData(brand: 'Vauxhall')),
+            size: Size(width, 1000),
+          );
+          expect(tester.takeException(), isNull, reason: '${width}dp');
+          final logoRect = tester.getRect(_brandImage('Vauxhall'));
+          expect(
+            logoRect.width,
+            closeTo(expected, 0.25),
+            reason: '${width}dp default width (was $previous)',
+          );
+          expect(logoRect.height, closeTo(logoRect.width, 0.01));
+          expect(find.text('Vauxhall'), findsNothing);
+        }
+
+        for (final brand in <String>['Audi', 'BYD', 'Jaecoo']) {
+          for (final (width, previous) in previousByWidth) {
+            final expected = previous * 1.20;
+            await _pumpHome(
+              tester,
+              _MemoryStore(_savedData(brand: brand)),
+              size: Size(width, 1000),
+            );
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '$brand ${width}dp',
+            );
+            final logoRect = tester.getRect(_brandImage(brand));
+            expect(
+              logoRect.width,
+              closeTo(expected, 0.25),
+              reason: '$brand ${width}dp width (was $previous)',
+            );
+            expect(logoRect.height, closeTo(logoRect.width, 0.01));
+            expect(find.text(brand), findsNothing);
+          }
+        }
+      },
+    );
 
     testWidgets(
       'setting, changing and clearing the brand never shifts the card or neighbours',
