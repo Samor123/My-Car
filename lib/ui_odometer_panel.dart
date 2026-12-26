@@ -5,14 +5,6 @@ part of 'home_screen.dart';
 // overlays, compositing to #206ce0 — it keeps 4.65:1 contrast, and pure
 // white keeps 4.90:1 (WCAG AA requires 4.5:1 for normal-sized text).
 const Color _odometerSecondary = Color(0xf5ffffff);
-// Gold brand name close to the logo colour; contrast is >= 4.5:1 on the
-// measured brand-area backdrop (and >= 3.7:1 even on the conservative #206ce0
-// card highlight), reinforced by a dark halo shadow.
-const Color _odometerBrandText = Color(0xffffde7a);
-const List<Shadow> _odometerBrandShadow = [
-  Shadow(color: Color(0xcc0a1f44), blurRadius: 4, offset: Offset(0, 1)),
-  Shadow(color: Color(0x800a1f44), blurRadius: 1.2, offset: Offset(0, 0.5)),
-];
 
 const List<Shadow> _odometerNumberShadow = [
   Shadow(color: Color(0x73000a1f), blurRadius: 10, offset: Offset(0, 3)),
@@ -105,21 +97,13 @@ Widget _odometerPanel(
           baseBrandArea - baseBrandLineHeight - baseBrandLogoGap,
         ),
       );
-      // Logo 15% larger again over the previous version (two 15% steps);
-      // the name keeps its reduced size.
-      const brandLogoScale = 1.15 * 1.15;
-      final brandFont = baseBrandFont * 0.9;
-      final brandLineHeight = brandFont * 1.15;
-      final brandLogoGap = (baseVisibleLogo * brandLogoScale * 0.05).clamp(
-        0.6,
-        2.4,
-      );
+      // The brand name is no longer drawn, so the logo grows another 15% over
+      // its previous visible size and may use the freed area without changing
+      // the card height or shifting the update strip.
+      const brandLogoScale = 1.15 * 1.15 * 1.15;
       final brandLogoSize = math.max(
         0.0,
-        math.min(
-          baseVisibleLogo * brandLogoScale,
-          brandAreaHeight - brandLineHeight - brandLogoGap,
-        ),
+        math.min(baseVisibleLogo * brandLogoScale, brandAreaHeight),
       );
       final numberGap = (numberFont * 0.1).clamp(2.0, 6.0);
       final numberLineHeight = math.max(
@@ -198,9 +182,6 @@ Widget _odometerPanel(
                                 brandTop: brandTop,
                                 brandAreaHeight: brandAreaHeight,
                                 brandLogoSize: brandLogoSize,
-                                brandFont: brandFont,
-                                brandLineHeight: brandLineHeight,
-                                brandLogoGap: brandLogoGap,
                               ),
                             ),
                           ),
@@ -260,9 +241,6 @@ Widget _odometerInfo({
   required double brandTop,
   required double brandAreaHeight,
   required double brandLogoSize,
-  required double brandFont,
-  required double brandLineHeight,
-  required double brandLogoGap,
 }) {
   final plate = data.plate;
   final brand = data.brand;
@@ -367,10 +345,7 @@ Widget _odometerInfo({
                 ),
               ),
             ),
-            if (brand != null &&
-                brandAreaHeight > 0 &&
-                brandLogoSize > 0 &&
-                brandLineHeight > 0)
+            if (brand != null && brandAreaHeight > 0 && brandLogoSize > 0)
               Positioned(
                 // Same horizontal shift as the plate so both centres sit on
                 // one vertical axis.
@@ -378,13 +353,7 @@ Widget _odometerInfo({
                 right: -plateRightShift,
                 top: brandTop,
                 height: brandAreaHeight,
-                child: _odometerBrand(
-                  brand: brand,
-                  logoSize: brandLogoSize,
-                  fontSize: brandFont,
-                  lineHeight: brandLineHeight,
-                  logoGap: brandLogoGap,
-                ),
+                child: _odometerBrand(brand: brand, logoSize: brandLogoSize),
               ),
           ],
         ),
@@ -393,51 +362,18 @@ Widget _odometerInfo({
   );
 }
 
-Widget _odometerBrand({
-  required CarBrand brand,
-  required double logoSize,
-  required double fontSize,
-  required double lineHeight,
-  required double logoGap,
-}) {
-  return Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    mainAxisSize: MainAxisSize.max,
-    children: [
-      SizedBox(
-        width: logoSize,
-        height: logoSize,
-        child: Image(
-          image: AssetImage(brand.assetPath),
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          excludeFromSemantics: true,
-        ),
+Widget _odometerBrand({required CarBrand brand, required double logoSize}) {
+  return Center(
+    child: SizedBox(
+      width: logoSize,
+      height: logoSize,
+      child: Image(
+        image: AssetImage(brand.assetPath),
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        excludeFromSemantics: true,
       ),
-      SizedBox(height: logoGap),
-      SizedBox(
-        height: lineHeight,
-        width: double.infinity,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.center,
-          child: Text(
-            brand.name,
-            maxLines: 1,
-            softWrap: false,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _odometerBrandText,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.25,
-              height: 1.15,
-              shadows: _odometerBrandShadow,
-            ),
-          ),
-        ),
-      ),
-    ],
+    ),
   );
 }
 

@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mycar/data.dart';
@@ -140,20 +138,6 @@ Finder _plateContainer() => find.byWidgetPredicate(
       ((widget.decoration! as BoxDecoration).gradient! as LinearGradient).colors
           .contains(const Color(0xffffdc45)),
 );
-
-double _luminance(Color c) {
-  double channel(double v) =>
-      v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
-}
-
-double _contrast(Color a, Color b) {
-  final la = _luminance(a);
-  final lb = _luminance(b);
-  final lighter = la > lb ? la : lb;
-  final darker = la > lb ? lb : la;
-  return (lighter + 0.05) / (darker + 0.05);
-}
 
 void main() {
   group('CarBrand data model', () {
@@ -358,7 +342,7 @@ void main() {
         expect(find.text('Choose the car brand'), findsOneWidget);
         expect(
           find.text(
-            'The chosen logo and name appear under the plate. Choose No brand to hide both.',
+            'The chosen logo appears under the plate. Choose No brand to hide it.',
           ),
           findsOneWidget,
         );
@@ -380,9 +364,9 @@ void main() {
 
         final semantics = tester.ensureSemantics();
         expect(
-          tester.getSemantics(find.bySemanticsLabel('Vauxhall logo and name')),
+          tester.getSemantics(find.bySemanticsLabel('Vauxhall logo')),
           isSemantics(
-            label: 'Vauxhall logo and name',
+            label: 'Vauxhall logo',
             isButton: true,
             isSelected: true,
             hasSelectedState: true,
@@ -408,7 +392,7 @@ void main() {
 
         expect(store.saveCalls, 1);
         expect(store.data.selectedCar!.brand, const CarBrand('Audi'));
-        expect(find.text('Audi'), findsOneWidget);
+        expect(find.text('Audi'), findsNothing);
         expect(_brandImage('Audi'), findsOneWidget);
         expect(_brandImage('Vauxhall'), findsNothing);
 
@@ -421,7 +405,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(store.saveCalls, 1);
         expect(store.data.selectedCar!.brand, const CarBrand('Audi'));
-        expect(find.text('Audi'), findsOneWidget);
+        expect(find.text('Audi'), findsNothing);
+        expect(_brandImage('Audi'), findsOneWidget);
 
         await _openBrandDialog(tester);
         await tester.tap(_inDialog(find.text('No brand')));
@@ -477,8 +462,9 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         expect(store.saveCalls, 1);
         expect(store.data.selectedCar!.brand, const CarBrand('BMW'));
-        expect(find.text('BMW'), findsOneWidget);
-        expect(find.text('Vauxhall'), findsNothing);
+        expect(find.text('BMW'), findsNothing);
+        expect(_brandImage('BMW'), findsOneWidget);
+        expect(_brandImage('Vauxhall'), findsNothing);
       },
     );
 
@@ -517,12 +503,12 @@ void main() {
 
   group('Car brand odometer card display', () {
     testWidgets(
-      'shows saved logo under the plate with its name beneath and hides both when unset',
+      'shows only the saved logo under the plate and hides it when unset',
       (tester) async {
         final store = _MemoryStore(_savedData(brand: 'Vauxhall'));
         await _pumpHome(tester, store);
         expect(tester.takeException(), isNull);
-        expect(find.text('Vauxhall'), findsOneWidget);
+        expect(find.text('Vauxhall'), findsNothing);
         final imageFinder = _brandImage('Vauxhall');
         expect(imageFinder, findsOneWidget);
         final image = tester.widget<Image>(imageFinder);
@@ -552,7 +538,6 @@ void main() {
         final card = tester.getRect(_odometerCard());
         final plateRect = tester.getRect(find.text('TST 101'));
         final logoRect = tester.getRect(imageFinder);
-        final nameRect = tester.getRect(find.text('Vauxhall'));
         final headingRect = tester.getRect(find.text('Odometer'));
         final numberRect = tester.getRect(find.text('3,200'));
         final milesRect = tester.getRect(find.text('miles'));
@@ -561,13 +546,7 @@ void main() {
           card.contains(logoRect.bottomRight - const Offset(0.01, 0.01)),
           isTrue,
         );
-        expect(card.contains(nameRect.topLeft), isTrue);
-        expect(
-          card.contains(nameRect.bottomRight - const Offset(0.01, 0.01)),
-          isTrue,
-        );
-        expect(logoRect.bottom, lessThanOrEqualTo(nameRect.top + 0.1));
-        expect(nameRect.top, greaterThan(plateRect.bottom - 0.5));
+        expect(logoRect.top, greaterThan(plateRect.bottom - 0.5));
         for (final other in <Rect>[
           plateRect,
           headingRect,
@@ -575,7 +554,6 @@ void main() {
           milesRect,
         ]) {
           expect(logoRect.overlaps(other), isFalse);
-          expect(nameRect.overlaps(other), isFalse);
         }
 
         // Decorative logo is not a tap target.
@@ -600,6 +578,31 @@ void main() {
         expect(find.text('No brand'), findsNothing);
       },
     );
+
+    testWidgets('renders the logo 15% larger than the previous size', (
+      tester,
+    ) async {
+      for (final c in <({double width, double previous, double expected})>[
+        (width: 430, previous: 43.86, expected: 43.86 * 1.15),
+        (width: 280, previous: 24.24, expected: 24.24 * 1.15),
+        (width: 800, previous: 91.41, expected: 91.41 * 1.15),
+      ]) {
+        await _pumpHome(
+          tester,
+          _MemoryStore(_savedData(brand: 'Vauxhall')),
+          size: Size(c.width, 1000),
+        );
+        expect(tester.takeException(), isNull, reason: '${c.width}dp');
+        final logoRect = tester.getRect(_brandImage('Vauxhall'));
+        expect(
+          logoRect.width,
+          closeTo(c.expected, 0.25),
+          reason: '${c.width}dp width (was ${c.previous})',
+        );
+        expect(logoRect.height, closeTo(logoRect.width, 0.01));
+        expect(find.text('Vauxhall'), findsNothing);
+      }
+    });
 
     testWidgets(
       'setting, changing and clearing the brand never shifts the card or neighbours',
@@ -656,7 +659,7 @@ void main() {
       },
     );
 
-    testWidgets('logo and name centres align with the visual plate centre', (
+    testWidgets('logo centre aligns with the visual plate centre', (
       tester,
     ) async {
       for (final width in <double>[430, 280]) {
@@ -668,18 +671,12 @@ void main() {
         expect(tester.takeException(), isNull, reason: '${width}dp');
         final plateRect = tester.getRect(_plateContainer());
         final logoRect = tester.getRect(_brandImage('Vauxhall'));
-        final nameRect = tester.getRect(find.text('Vauxhall'));
         expect(
           logoRect.center.dx,
           closeTo(plateRect.center.dx, 0.5),
           reason: '${width}dp logo',
         );
-        expect(
-          nameRect.center.dx,
-          closeTo(plateRect.center.dx, 0.5),
-          reason: '${width}dp name',
-        );
-        expect(logoRect.bottom, lessThan(nameRect.top));
+        expect(find.text('Vauxhall'), findsNothing);
       }
     });
 
@@ -715,7 +712,7 @@ void main() {
           expect(find.text('9,999,999'), findsOneWidget, reason: c.label);
           expect(find.text('miles'), findsOneWidget, reason: c.label);
           expect(find.text(longPlate), findsOneWidget, reason: c.label);
-          expect(find.text('Mercedes-Benz'), findsOneWidget, reason: c.label);
+          expect(find.text('Mercedes-Benz'), findsNothing, reason: c.label);
           final imageFinder = _brandImage('Mercedes-Benz');
           expect(imageFinder, findsOneWidget, reason: c.label);
           expect(
@@ -729,10 +726,8 @@ void main() {
           final numberRect = tester.getRect(find.text('9,999,999'));
           final milesRect = tester.getRect(find.text('miles'));
           final logoRect = tester.getRect(imageFinder);
-          final nameRect = tester.getRect(find.text('Mercedes-Benz'));
           for (final rect in <Rect>[
             logoRect,
-            nameRect,
             plateRect,
             headingRect,
             numberRect,
@@ -749,29 +744,9 @@ void main() {
           expect(logoRect.overlaps(headingRect), isFalse, reason: c.label);
           expect(logoRect.overlaps(numberRect), isFalse, reason: c.label);
           expect(logoRect.overlaps(milesRect), isFalse, reason: c.label);
-          expect(nameRect.overlaps(plateRect), isFalse, reason: c.label);
-          expect(nameRect.overlaps(headingRect), isFalse, reason: c.label);
-          expect(nameRect.overlaps(numberRect), isFalse, reason: c.label);
-          expect(nameRect.overlaps(milesRect), isFalse, reason: c.label);
-          expect(logoRect.bottom, lessThanOrEqualTo(nameRect.top + 0.1));
-          final paragraph = tester.renderObject<RenderParagraph>(
-            find.text('Mercedes-Benz'),
-          );
-          expect(paragraph.didExceedMaxLines, isFalse, reason: c.label);
         }
       },
     );
-
-    test('brand name gold keeps legible contrast on the brand backdrop', () {
-      final brandText = const Color(0xffffde7a);
-      // Measured average brand-area backdrop of the rendered odometer card.
-      final brandBackdrop = const Color(0xff1b57b8);
-      expect(_contrast(brandText, brandBackdrop), greaterThanOrEqualTo(4.5));
-      // Even on the conservative lightest card highlight (#206ce0) the gold
-      // stays >= 3.7:1 and is reinforced by the dark halo shadow.
-      final lightest = const Color(0xff206ce0);
-      expect(_contrast(brandText, lightest), greaterThanOrEqualTo(3.7));
-    });
   });
 
   group('Car brand backup restore integration', () {
@@ -810,9 +785,9 @@ void main() {
         await tester.tap(_inDialog(find.text('Restore')));
         await tester.pumpAndSettle();
         expect(store.data.selectedCar!.brand, const CarBrand('Mercedes-Benz'));
-        expect(find.text('Mercedes-Benz'), findsOneWidget);
+        expect(find.text('Mercedes-Benz'), findsNothing);
         expect(_brandImage('Mercedes-Benz'), findsOneWidget);
-        expect(find.text('Vauxhall'), findsNothing);
+        expect(_brandImage('Vauxhall'), findsNothing);
       },
     );
 

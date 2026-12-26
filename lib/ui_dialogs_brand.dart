@@ -74,8 +74,8 @@ class _CarBrandDialogState extends State<_CarBrandDialog> {
     final label = brand?.name ?? 'No brand';
     final radius = BorderRadius.circular(16);
     final semanticsLabel = brand == null
-        ? 'No brand, hide logo and name'
-        : '$label logo and name';
+        ? 'No brand, hide logo'
+        : '$label logo';
     return Semantics(
       container: true,
       button: true,
@@ -213,7 +213,7 @@ class _CarBrandDialogState extends State<_CarBrandDialog> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'The chosen logo and name appear under the plate. Choose No brand to hide both.',
+              'The chosen logo appears under the plate. Choose No brand to hide it.',
               style: TextStyle(color: _dialogDim, fontSize: 13.5, height: 1.35),
             ),
             const SizedBox(height: 16),

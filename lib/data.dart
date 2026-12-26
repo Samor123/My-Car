@@ -140,7 +140,7 @@ class PlateNumber {
   }
 }
 
-/// A brand whose logo and name can be shown under the registration plate.
+/// A brand whose logo can be shown under the registration plate.
 class CarBrand {
   final String name;
 
@@ -175,7 +175,6 @@ const List<CarBrand> carBrands = <CarBrand>[
   CarBrand('Honda'),
   CarBrand('Hyundai'),
   CarBrand('Jaecoo'),
-  CarBrand('Kia'),
   CarBrand('Lexus'),
   CarBrand('Mercedes-Benz'),
   CarBrand('MG'),
